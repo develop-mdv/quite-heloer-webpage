@@ -1,0 +1,32 @@
+import type {Metadata} from 'next';
+import {notFound} from 'next/navigation';
+import {absolute,availableRoutes,config} from '@/lib/site';
+import {topics} from '@/lib/content';
+import {DownloadButton,Footer,Header,MobileShare,TrackedLink} from '../ui';
+const labels=[['Вопросы по SQL','interview/sql'],['Вопросы по Python','interview/python'],['Вопросы для QA','interview/qa'],['Аналитика данных','interview/data-analyst'],['Системный анализ','interview/system-analyst']];
+export const dynamicParams=false;
+export function generateStaticParams(){return availableRoutes.map(key=>({slug:key.split('/')}));}
+export async function generateMetadata({params}:{params:Promise<{slug:string[]}>}):Promise<Metadata>{
+ const path=(await params).slug.join('/');
+ const topic=topics[path];if(!topic||!availableRoutes.includes(path))notFound();
+ const url=absolute(path+'/');
+ return {title:topic.title,description:topic.description,alternates:{canonical:url},openGraph:{type:'article',locale:'ru_RU',siteName:config.name,title:topic.title,description:topic.description,url,images:[{url:absolute('og.png'),width:1200,height:630,alt:'Quiet Helper'}]},twitter:{card:'summary_large_image',title:topic.title,description:topic.description,images:[absolute('og.png')]}};
+}
+export default async function Article({params}:{params:Promise<{slug:string[]}>}){
+ const path=(await params).slug.join('/');
+ const t=topics[path];if(!t||!availableRoutes.includes(path))notFound();
+ const b=config.base;
+ return <><a className="skip" href="#main">К содержанию</a><Header/><main id="main" className="article">
+ <a className="text-link" href={b+'/'}>На главную</a><h1>{t.title}</h1><p className="article-lede">{t.intro}</p>
+ {path==='download'&&<div className="article-card">
+  <DownloadButton label="Скачать установщик"/><MobileShare/>
+  <p>v{config.version} · Windows x64 · {config.sizeMiB} МиБ</p><p><a className="text-link" href={config.release}>Страница релиза на GitHub</a></p>
+  <details className="faq-item"><summary>SHA-256 установщика<span aria-hidden="true"/></summary><code>{config.checksum}</code></details>
+ </div>}
+ {t.sections.map(s=><section key={s.heading}><h2>{s.heading}</h2><p>{s.body}</p>{s.code&&<pre><code>{s.code}</code></pre>}</section>)}
+ {path==='docs'&&<TrackedLink href={config.setup} event="docs_click" className="text-link">Полная документация на GitHub</TrackedLink>}
+ {path==='privacy'&&<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" className="text-link">Правила конфиденциальности GitHub</a>}
+ {path==='download'&&<TrackedLink href={b+'/docs/'} event="docs_click" className="text-link">Перейти к настройке модели</TrackedLink>}
+ {(path==='questions'||path==='blog'||path.startsWith('interview/'))&&<section><h2>Ещё для тренировки</h2><div className="article-links">{labels.filter(([,p])=>p!==path).map(([label,p])=><a href={b+'/'+p+'/'} key={p}>{label}</a>)}<a href={b+'/#demo'}>Интерактивное демо</a></div></section>}
+ </main><Footer/></>;
+}

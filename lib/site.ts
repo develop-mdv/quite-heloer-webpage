@@ -1,0 +1,29 @@
+const product = 'https://github.com/develop-mdv/Quiet-Helper';
+const version = '0.2.0';
+const release = product + '/releases/tag/v' + version;
+const installer = 'Quiet-Helper-Setup-' + version + '-x64.exe';
+export const config = {
+  name: 'Quiet Helper',
+  title: 'Quiet Helper — AI-помощник для технических собеседований',
+  description: 'Готовься к техническим собеседованиям с Quiet Helper для Windows x64. Разбирай вопросы из разговора и с экрана, подключай свои AI-модели. Бесплатное скачивание.',
+  url: (process.env.NEXT_PUBLIC_SITE_URL || 'https://develop-mdv.github.io/quite-heloer-webpage').replace(/\/$/, ''),
+  base: process.env.NEXT_PUBLIC_BASE_PATH || '',
+  product, version, release, installer, sizeMiB:129,
+  download: product + '/releases/download/v' + version + '/' + installer,
+  checksum: '923da183f72344d0d2d6e64f5e7e50725266d64e2a0fde1fa0f069584d775315',
+  setup: product + '#настройка',
+  feedback: product + '/issues/new/choose',
+  contact: '',
+  socials: [] as {label:string; url:string}[],
+  metrikaId: (process.env.NEXT_PUBLIC_METRIKA_ID || '').replace(/[^0-9]/g, ''),
+  tiers: [{name:'Quiet Helper', price:0, currency:'RUB'}],
+  copy: {
+    customHero: Boolean(process.env.NEXT_PUBLIC_HERO_TITLE),
+    hero: process.env.NEXT_PUBLIC_HERO_TITLE || 'AI-помощник для технических собеседований',
+    cta: process.env.NEXT_PUBLIC_HERO_CTA || 'Скачать бесплатно',
+  },
+};
+export const img = (path: string) => config.base + '/'+path;
+export const absolute = (path = '') => config.url + '/' + path.replace(/^\//, '');
+export const availableRoutes = ['blog','questions','interview/sql','interview/python','interview/qa','interview/data-analyst','interview/system-analyst','download','docs','privacy','terms'];
+export const futureRoutes = ['alternatives/pluely','alternatives/cluely','alternatives/sobes-tech'];

@@ -1,0 +1,85 @@
+name: Capture Quiet Helper on Windows
+on:
+  push:
+    branches: [qa/quiet-helper-screenshots]
+    paths: [.github/workflows/qa-screenshots.yml]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: develop-mdv/Quiet-Helper
+          ref: v0.2.0
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Build the tagged Windows Electron application
+        working-directory: product
+        run: |
+          npm ci
+          npm run build
+          npm exec -- install-electron
+          npm install --prefix capture-deps --no-audit --no-fund playwright-core@1.66.0
+      - name: Capture actual application windows with synthetic history
+        working-directory: product
+        shell: pwsh
+        run: |
+          @'
+          const { _electron } = require('./capture-deps/node_modules/playwright-core');
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const os = require('node:os');
+          const profile = fs.mkdtempSync(path.join(os.tmpdir(),'qh-capture-'));
+          const now=Date.now();
+          const sql = [
+            '### LEFT JOIN сохраняет строки без пары',
+            '',
+            '**INNER JOIN** возвращает только совпавшие пары. **LEFT JOIN** сохраняет каждого пользователя; поля заказа будут **NULL**, если заказа нет.',
+            '',
+            '```sql',
+            'SELECT u.name, o.id',
+            'FROM users AS u',
+            'LEFT JOIN orders AS o',
+            '  ON o.user_id = u.id;',
+            '```',
+            '',
+            'Например, Анна без заказов всё равно будет в результате.'
+          ].join('\n');
+          const turns=[
+            {id:'sample1',question:'Чем генератор отличается от списка?',answer:'Генератор выдаёт элементы по одному, а список хранит всю последовательность.'},
+            {id:'sample2',question:'Чем LEFT JOIN отличается от INNER JOIN?',answer:sql}
+          ];
+          fs.writeFileSync(path.join(profile,'interviews.json'),JSON.stringify({current:{id:'practice-demo',startedAt:now,turns},archived:[]}));
+          fs.writeFileSync(path.join(profile,'settings.json'),JSON.stringify({onboardingComplete:true,behavior:{overlayOpacity:1},provider:{kind:'apikey',baseUrl:'http://127.0.0.1:8080/v1',model:'local-model'}}));
+          const bootstrap=path.join(process.cwd(),'capture-bootstrap.cjs');
+          fs.writeFileSync(bootstrap,"require('electron').app.setPath('userData',process.env.QH_CAPTURE_PROFILE);require('./out/main/index.js');");
+          const out=path.join(process.cwd(),'capture-output');fs.mkdirSync(out,{recursive:true});
+          (async()=>{
+            const app=await _electron.launch({executablePath:require('electron'),args:[bootstrap,'--force-device-scale-factor=1.5'],env:{...process.env,QH_CAPTURE_PROFILE:profile},timeout:60000});
+            try {
+              const overlay=await app.firstWindow({timeout:30000});
+              await overlay.getByText('LEFT JOIN сохраняет строки без пары',{exact:true}).waitFor({timeout:20000});
+              await overlay.screenshot({path:path.join(out,'quiet-helper-answer.png'),animations:'disabled'});
+              await overlay.getByRole('button',{name:'История',exact:true}).click();
+              await overlay.getByText('Чем генератор отличается от списка?',{exact:false}).first().waitFor({timeout:15000});
+              await overlay.screenshot({path:path.join(out,'quiet-helper-history.png'),animations:'disabled'});
+              const [settings]=await Promise.all([app.waitForEvent('window',{timeout:15000}),overlay.getByTitle('Настройки',{exact:true}).click()]);
+              await settings.getByText('Модель и доступ',{exact:false}).first().waitFor({timeout:15000});
+              await settings.screenshot({path:path.join(out,'quiet-helper-settings.png'),animations:'disabled'});
+            } finally {await app.close();}
+          })().catch(err=>{console.error(err);process.exit(1);});
+          '@ | Set-Content -Encoding utf8 capture.cjs
+          node capture.cjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Quiet-Helper-Windows-Screenshots
+          path: product/capture-output/*.png
+          if-no-files-found: warn
+          retention-days: 7

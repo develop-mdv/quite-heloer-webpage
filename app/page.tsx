@@ -1,5 +1,6 @@
 import {AudioLines, BookOpen, Braces, ChevronRight, CircleCheck, CodeXml, Cpu, Github, History, Layers3, Monitor, Scan, Terminal} from 'lucide-react';
 import {absolute,config} from '@/lib/site';
+import ProductScreens from './product-screens';
 import {Demo,DemoLink,DownloadButton,Faq,Footer,Header,MobileShare,TrackedLink} from './ui';
 
 const roles=[
@@ -33,6 +34,8 @@ export default function Home(){
    </div>
    <Demo/>
  </div></section>
+
+ <ProductScreens/>
 
  <section id="features" className="section shell anchor">
   <div className="section-intro"><p className="eyebrow">Возможности</p><h2>Разбирай вопрос,<br className="desktop-break"/> пока помнишь контекст</h2><p>Всё, что обычно разбросано между разговором, задачей и заметками, под рукой в одном окне.</p></div>

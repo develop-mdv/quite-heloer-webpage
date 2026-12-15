@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {AudioLines, Check, ChevronLeft, ChevronRight, CircleHelp, CodeXml, Copy, Download, FileText, Github, Headphones, History, Maximize, Menu, Monitor, Scan, Send, Settings2, Share2, Terminal, X} from 'lucide-react';
+import {Copy, Download, Github, Menu, Monitor, Send, Share2, X} from 'lucide-react';
 import {absolute,config,img} from '@/lib/site';
 
 type EventName = 'hero_download_click'|'download_click'|'demo_start'|'demo_scenario_change'|'demo_complete'|'github_click'|'docs_click'|'mobile_share'|'faq_expand'|'feedback_submit'|'feedback_click';
@@ -77,55 +77,41 @@ export function MobileShare() {
  <span className="share-status" aria-live="polite">{status}</span>{status.startsWith('Скопируй')&&<input aria-label="Ссылка на страницу скачивания" value={shareLink} readOnly onFocus={e=>e.currentTarget.select()}/>}</div>;
 }
 
-const scenarios = [
- {id:'sql',label:'SQL',question:'Чем LEFT JOIN отличается от INNER JOIN?',headline:'Разница в строках без пары',answer:'INNER JOIN возвращает только строки, для которых нашлась пара в обеих таблицах. LEFT JOIN сохраняет все строки левой таблицы; если пары справа нет, справа будут NULL.',code:'SELECT u.name, o.id\nFROM users AS u\nLEFT JOIN orders AS o ON o.user_id = u.id;',note:'Здесь пользователь без заказа всё равно попадёт в результат.'},
- {id:'python',label:'Python',question:'Чем генератор отличается от списка?',headline:'Генератор вычисляет значения по одному',answer:'Список сразу хранит все элементы. Генератор выдаёт следующий элемент по запросу и подходит, когда вход большой, а результаты используются последовательно.',code:'squares = (n * n for n in range(1_000_000))\nprint(next(squares))  # 0\nprint(next(squares))  # 1',note:'Пройденные значения не сохраняются: для повторного прохода создай новый генератор.'},
- {id:'star',label:'Поведенческий',question:'Расскажи о случае, когда релиз оказался под угрозой.',headline:'Собери ответ по схеме STAR',answer:'Сначала обозначь ситуацию и свою задачу. Затем расскажи, что сделал лично ты, и чем это закончилось. Оставь в ответе только те факты, которые можешь объяснить на уточняющих вопросах.',code:'S — за день до релиза упал тест миграции\nT — проверить последствия для данных\nA — воспроизвёл сбой и предложил откат\nR — релиз перенесли до повторной проверки',note:'Это учебный пример. Для своего ответа подставь собственный опыт.'},
-];
-function Code({value}:{value:string}) {
- const rex=/(\b(?:SELECT|FROM|LEFT JOIN|AS|ON|print|next|for|in|range)\b|\b[\d_]+\b|#[^\n]*)/g;
- return <pre><code>{value.split(rex).map((token,i)=>i%2?<span className="syntax" key={i}>{token}</span>:token)}</code></pre>;
-}
 export function Demo(){
- const [active,setActive]=useState(0);
  const [opened,setOpened]=useState(false);
- const viewed=useRef(new Set([0]));
+ const frame=useRef<HTMLIFrameElement>(null);
+ const viewed=useRef(new Set(['sql']));
  const started=useRef(false);
  const completed=useRef(false);
- const demoRef=useRef<HTMLElement>(null);
- function begin(){if(!started.current){started.current=true;track('demo_start');}setOpened(true);}
- function select(i:number) {
-  begin();setActive(i);viewed.current.add(i);
-  if(i!==active)track('demo_scenario_change',{scenario:scenarios[i].id});
-  if(viewed.current.size===3&&!completed.current){completed.current=true;track('demo_complete');}
- }
  useEffect(()=>{
-  const handler=()=>{if(location.hash==='#demo')begin();};
-  window.addEventListener('hashchange',handler);handler();
-  return ()=>window.removeEventListener('hashchange',handler);
+  function begin(){
+   if(!started.current){started.current=true;track('demo_start');}
+   setOpened(true);
+  }
+  function hash(){if(location.hash==='#demo')begin();}
+  function message(e:MessageEvent){
+   if(e.origin!==location.origin||e.source!==frame.current?.contentWindow||e.data?.source!=='quiet-helper-native-demo-v1')return;
+   const {scenario,event}=e.data;
+   if(!['sql','python','star'].includes(scenario)||!['used','scenario'].includes(event))return;
+   begin();viewed.current.add(scenario);
+   if(event==='scenario')track('demo_scenario_change',{scenario});
+   if(viewed.current.size===3&&!completed.current){completed.current=true;track('demo_complete');}
+  }
+  window.addEventListener('hashchange',hash);window.addEventListener('message',message);hash();
+  return ()=>{window.removeEventListener('hashchange',hash);window.removeEventListener('message',message);};
  },[]);
- const s=scenarios[active];
- return <section id="demo" ref={demoRef} className="demo anchor" aria-label="Интерактивная демонстрация Quiet Helper">
-  <div className="demo-cap"><span><span className="demo-dot"/> Интерактивная демонстрация</span><span className="demo-cap-aside">Тренировочная сессия · Без API</span></div>
-  <div className="demo-card">
-   <div className="app-bar"><div><img src={img('quiet-icon.png')} alt="" width="23" height="23"/><b>Quiet Helper</b></div><div className="app-tools" aria-hidden="true"><Headphones/><History/><Settings2/><X/></div></div>
-   <div className="demo-body">
-    <div className="scenario-pane"><p className="micro">Выбери сценарий</p><div role="tablist" aria-label="Сценарии демо" className="scenario-tabs" onKeyDown={e=>{
-     let i:number|undefined;if(e.key==='ArrowRight'||e.key==='ArrowDown')i=(active+1)%scenarios.length;if(e.key==='ArrowLeft'||e.key==='ArrowUp')i=(active+scenarios.length-1)%scenarios.length;if(e.key==='Home')i=0;if(e.key==='End')i=scenarios.length-1;
-     if(i!==undefined){e.preventDefault();select(i);document.getElementById('qtab-'+i)?.focus();}
-    }}>{scenarios.map((x,i)=><button type="button" key={x.id} role="tab" id={'qtab-'+i} aria-selected={active===i} aria-controls="question-panel" tabIndex={active===i?0:-1} onClick={()=>select(i)}>{i===0?<Terminal size={16}/>:i===1?<CodeXml size={16}/>:<CircleHelp size={16}/>}<span>{x.label}</span></button>)}</div>
-    <div className="transcript"><span><AudioLines size={16}/> Собеседник</span><p>{s.question}</p></div></div>
-    <div className="answer-pane" id="question-panel" role="tabpanel" aria-labelledby={'qtab-'+active} tabIndex={0}>
-     <div className="answer-toolbar"><ChevronLeft size={15}/><span>Ответ {active+1} из {scenarios.length}</span><ChevronRight size={15}/></div>
-     <div className="answer-content" key={s.id}><h2>{s.headline}</h2><p>{s.answer}</p><Code value={s.code}/><p className="answer-note">{s.note}</p></div>
-    </div>
-   </div>
-   <div className="app-bottom" aria-hidden="true"><span><Monitor/>Экран</span><span><Scan/>Область</span><span><AudioLines/>По разговору</span><span className="app-input">Спросить что угодно…</span><Maximize size={15} className="app-max"/></div>
-  </div>
-  <p className="demo-disclaimer">{opened?'Ответы подготовлены заранее. Ничего не отправляется AI-провайдеру.':'Веб-демо по интерфейсу приложения. Ответы подготовлены заранее.'}</p>
+ return <section id="demo" className="demo anchor" aria-label="Интерактивная демонстрация Quiet Helper">
+  <div className="demo-cap"><span><span className="demo-dot"/> Интерактивное демо</span><span className="demo-cap-aside">Интерфейс v0.2.0</span></div>
+  {opened ? <iframe className="native-demo-frame" ref={frame} src={img('native-demo/')} title="Демо настоящего окна Quiet Helper"
+    allow="microphone 'none'; camera 'none'; display-capture 'none'" referrerPolicy="no-referrer"/>
+    : <a className="native-demo-cover" href="#demo" aria-label="Запустить интерактивное демо">
+       <img alt="Окно Quiet Helper v0.2.0 с учебным разбором SQL" src={img('screenshots/answer.webp')} width={696} height={720}/>
+       <span className="button"><span className="play-mark" aria-hidden="true"/>Запустить демо</span>
+      </a>}
+  <p className="demo-disclaimer">{opened?'Учебные ответы. Запросы к AI-провайдеру не отправляются.':'Настоящий интерфейс приложения с учебными ответами.'} Захват и настройки доступны только в приложении.</p>
  </section>;
 }
-export function DemoLink(){return <a className="button ghost" href="#demo" onClick={()=>window.dispatchEvent(new Event('hashchange'))}><span className="play-mark" aria-hidden="true"/>Посмотреть демо</a>;}
+export function DemoLink(){return <a className="button ghost" href="#demo"><span className="play-mark" aria-hidden="true"/>Посмотреть демо</a>;}
 export const faq = [
  ['Что такое Quiet Helper?','Это desktop AI-помощник для технических собеседований и подготовки к ним. Он помогает разбирать заданные вопросы, выбранные задачи с экрана и тренировочные ответы.'],
  ['Как установить приложение?','Скачай установщик для Windows x64 со страницы загрузки и запусти его. Node.js и npm не нужны. При первом запуске подключи совместимого провайдера и проверь соединение. Windows может предупредить о неподписанной сборке.'],

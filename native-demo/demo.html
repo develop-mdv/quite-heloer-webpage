@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Демонстрация Quiet Helper</title>
+  <link rel="stylesheet" href="./web-demo.css">
+</head>
+<body class="overlay-body browser-demo">
+  <div class="browser-demo-controls" aria-label="Учебные вопросы">
+    <span>Попробуй вопрос</span>
+    <div role="group" aria-label="Учебные сценарии">
+      <button type="button" data-scenario="sql" aria-pressed="true">SQL</button>
+      <button type="button" data-scenario="python" aria-pressed="false">Python</button>
+      <button type="button" data-scenario="star" aria-pressed="false">Поведенческий</button>
+    </div>
+  </div>
+  <div id="root"></div>
+  <script type="module" src="./bridge.js"></script>
+</body>
+</html>

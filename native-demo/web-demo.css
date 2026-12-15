@@ -1,0 +1,15 @@
+html { background: #100d15; color-scheme: dark; }
+.browser-demo{color-scheme:dark;display:flex;flex-direction:column;height:100dvh;background:transparent}
+.browser-demo #root{flex:1;min-height:0}
+.browser-demo .overlay{height:100%;padding:0}
+.browser-demo .overlay-card{box-shadow:none;background:#11141c}
+.browser-demo .resize-grip{display:none}
+.browser-demo .overlay-body-scroll{overscroll-behavior:contain}
+.browser-demo button[disabled]{opacity:.48;cursor:default}
+.browser-demo :focus-visible{outline:2px solid #aebeff;outline-offset:1px}
+.browser-demo-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;padding:0 1px 7px;font:13px/1.2 system-ui,sans-serif;color:#c5bdcf}
+.browser-demo-controls [role=group]{display:flex;gap:5px}
+.browser-demo-controls button{min-height:33px;padding:5px 10px;border:1px solid #473b57;border-radius:6px;background:#1a1523;color:#e9e3ef;cursor:pointer;font:inherit}
+.browser-demo-controls button[aria-pressed=true]{background:#35274a;border-color:#775ca0;color:#f7ecff}
+@media(max-width:390px){.browser-demo-controls>span{display:none}.browser-demo-controls [role=group]{flex-wrap:wrap}.browser-demo .overlay-header{padding-inline:7px}.browser-demo .btn{padding-inline:7px}}
+@media(prefers-reduced-motion:reduce){.browser-demo *{animation:none!important;scroll-behavior:auto!important}}

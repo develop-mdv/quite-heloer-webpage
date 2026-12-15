@@ -1,1 +1,27 @@
-{"name":"quiet-helper-website","version":"1.0.0","private":true,"scripts":{"dev":"next dev","build":"next build --webpack","check":"tsc --noEmit","preview":"node scripts/preview.mjs"},"dependencies":{"next":"16.5.1","react":"19.3.1","react-dom":"19.3.1","lucide-react":"^0.577.0","@fontsource-variable/inter":"^5.2.0"},"devDependencies":{"typescript":"^5.9.3","@types/node":"^24.0.0","@types/react":"^19.0.0","@types/react-dom":"^19.0.0"}}
+{
+  "name": "quiet-helper-website",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "check": "tsc --noEmit",
+    "preview": "node scripts/preview.mjs",
+    "build:demo": "node scripts/build-native-demo.mjs",
+    "prebuild": "npm run build:demo",
+    "predev": "npm run build:demo"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "^0.577.0",
+    "@fontsource-variable/inter": "^5.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}

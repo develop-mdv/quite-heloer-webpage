@@ -1,4 +1,5 @@
 import '@fontsource-variable/inter';
+import '@fontsource-variable/literata';
 import type { Metadata } from 'next';
 import './style.css';
 import { absolute, config, img } from '@/lib/site';

@@ -1,19 +1,17 @@
-import {AudioLines, BookOpen, Braces, ChevronRight, CircleCheck, CodeXml, Cpu, Github, History, Layers3, Monitor, Scan, Terminal} from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Github, MessageCircle, Monitor, Scan, Sparkles } from 'lucide-react';
 import {absolute,config} from '@/lib/site';
-import ProductScreens from './product-screens';
 import {Demo,DemoLink,DownloadButton,Faq,Footer,Header,MobileShare,TrackedLink} from './ui';
+import ProductScreens from './product-screens';
 
-const roles=[
- ['Backend и Frontend','Как сделать POST идемпотентным при повторном запросе?','questions',CodeXml],
- ['QA и AQA','Почему автотест проходит отдельно, но падает в наборе?','interview/qa',CircleCheck],
- ['Системный анализ','Что должно быть в контракте API отмены заказа?','interview/system-analyst',Layers3],
- ['Аналитика данных и Data Engineering','Почему LEFT JOIN увеличил число строк?','interview/data-analyst',Braces],
- ['DevOps','Что проверить первым, если сервис начал возвращать 503?','questions',Terminal],
-] as const;
+const benefits=[
+ {title:'Разберись в вопросе',text:'Задай вопрос из разговора и получи объяснение, которое можно пересказать своими словами.',Icon:MessageCircle},
+ {title:'Потренируйся на задаче',text:'Покажи задачу с экрана и разбери решение по шагам.',Icon:Scan},
+ {title:'Опирайся на свой опыт',text:'Добавь резюме или заметки, чтобы разбирать вопросы на знакомых примерах.',Icon:BookOpen},
+];
 const steps=[
- ['Установи Quiet Helper','Скачай установщик для Windows x64 и запусти его. Node.js и npm не нужны.'],
- ['Подключи свою модель','Укажи адрес совместимого API и модель. Ключ нужен, только если его требует провайдер.'],
- ['Проведи тренировку','Возьми реальный по сложности вопрос. Сначала ответь вслух, затем сравни ответ с разбором.'],
+ ['Скачай приложение','Запусти установщик на компьютере с Windows.'],
+ ['Подключи AI-модель','Подойдёт совместимый сервис или локальная модель. В инструкции показано, что указать.'],
+ ['Ответь на первый вопрос','Попробуй ответить сам, сравни с разбором и повтори без подсказки.'],
 ];
 
 export default function Home(){
@@ -24,49 +22,44 @@ export default function Home(){
  <main id="main">
  <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,'\\u003c')}}/>
  <section className="hero"><div className="shell hero-wrap">
-   <div className="hero-copy"><div className="eyebrow"><Monitor size={15}/> Desktop AI-ассистент для Windows</div>
-    <h1>{config.copy.customHero ? config.copy.hero : <><span>AI-помощник</span><span>для технических</span><span>собеседований</span></>}</h1>
-    <p className="hero-tagline">Собеседуйся увереннее. AI всегда под рукой.</p>
-    <p className="hero-description">Разбирай сложные технические вопросы и задачи с экрана. Получай объяснения с учётом своего резюме, заметок и базы знаний.</p>
-    <div className="hero-actions"><DownloadButton hero/><DemoLink/></div>
+   <div className="hero-copy">
+    <p className="eyebrow"><Monitor size={15}/> AI-помощник для собеседований на Windows</p>
+    <h1>{config.copy.customHero ? config.copy.hero : <>На собеседование<br className="hero-break"/> <em>с уверенностью.</em></>}</h1>
+    <p className="hero-description">Тренируйся отвечать на вопросы и разбирай задачи в своём темпе, чтобы на интервью было проще объяснить ход мысли.</p>
+    <div className="hero-actions"><DownloadButton hero label={config.copy.cta}/><DemoLink/></div>
     <MobileShare/>
-    <p className="hero-spec">Windows x64 <span>·</span> Свои AI-модели <span>·</span> Без обязательной подписки</p>
+    <ul className="hero-spec" aria-label="Условия скачивания"><li><Check size={14}/> Windows x64</li><li><Check size={14}/> Бесплатное приложение</li><li><Check size={14}/> Без подписки на Quiet Helper</li></ul>
    </div>
-   <Demo/>
  </div></section>
+
+ <section id="demo" className="shell demo-stage anchor" aria-labelledby="demo-heading">
+   <div className="demo-stage-copy"><p className="eyebrow">Попробуй прямо здесь</p><h2 id="demo-heading">От вопроса<br/>к ответу.</h2><p>Посмотри, как Quiet Helper объясняет задачу по SQL. Или переключись на Python и вопросы про твой опыт.</p><span className="stage-note">Настоящий интерфейс · Учебные ответы</span></div>
+   <Demo/>
+ </section>
+
+ <section id="features" className="section shell anchor">
+   <div className="section-intro"><p className="eyebrow">Чем поможет</p><h2>Подготовка, которая ближе к интервью</h2></div>
+   <div className="benefit-grid">{benefits.map(({title,text,Icon})=><article className="benefit-card" key={title}><span className="benefit-icon"><Icon size={22}/></span><h3>{title}</h3><p>{text}</p></article>)}</div>
+   <div className="role-strip"><p>Для разработчиков, тестировщиков, аналитиков и DevOps.</p><a className="text-link" href={b+'/questions/'}>Вопросы для тренировки <ChevronRight size={17}/></a></div>
+ </section>
 
  <ProductScreens/>
 
- <section id="features" className="section shell anchor">
-  <div className="section-intro"><p className="eyebrow">Возможности</p><h2>Разбирай вопрос,<br className="desktop-break"/> пока помнишь контекст</h2><p>Всё, что обычно разбросано между разговором, задачей и заметками, под рукой в одном окне.</p></div>
-  <div className="bento">
-   <article className="tile tile-speech"><div><AudioLines className="feature-icon"/><h3>Распознавание речи</h3><p>Получай текст разговора, чтобы вернуться к формулировке вопроса или разобрать ответ после тренировки.</p></div><div className="tile-visual wave-card" aria-hidden="true"><div><span>Собеседник</span><AudioLines size={17}/></div><div className="wave">{[9,15,12,25,36,21,11,30,40,22,32,12,19,43,29,18,14,32,23,13,9,20,12,18,8,24,16,10,19,12,8].map((h,i)=><i key={i} style={{height:h}}/>)}</div><span className="mono">Как проверить, что решение масштабируется?</span></div></article>
-   <article className="tile tile-screen"><div><Scan className="feature-icon"/><h3>Вопросы с экрана</h3><p>Выдели задачу или весь экран и попроси модель с поддержкой изображений разобрать увиденное.</p></div><div className="tile-visual screen-card" aria-hidden="true"><span>Задача на экране</span><div className="selection">Найти первый неповторяющийся символ</div><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd></div></article>
-   <article className="tile tile-code"><div><Braces className="feature-icon"/><h3>Код и формулы</h3><p>Читай разбор с форматированием кода, подсветкой синтаксиса и математическими формулами.</p></div><div className="tile-visual code-card" aria-hidden="true"><code><span>def</span> first_unique(text):<br/>&nbsp;&nbsp;counts = Counter(text)<br/>&nbsp;&nbsp;<span>return</span> next(…)</code><small>Сложность: O(n)</small></div></article>
-   <article className="tile tile-knowledge"><div><BookOpen className="feature-icon"/><h3>Личная база знаний</h3><p>Добавь резюме, заметки и технические материалы, чтобы опираться на собственный опыт, а не на общие примеры.</p></div><div className="tile-visual files-card" aria-hidden="true"><span><BookOpen size={16}/>Резюме.pdf</span><span><BookOpen size={16}/>Заметки к интервью.md</span><span><BookOpen size={16}/>Технические материалы.txt</span></div></article>
-   <article className="tile tile-history"><div><History className="feature-icon"/><h3>Контекст и история</h3><p>Возвращайся к предыдущим вопросам и смотри, что стоило объяснить яснее. Текстовая история хранится на компьютере.</p></div><div className="tile-visual history-card" aria-hidden="true"><span><i/>Уточнение к предыдущему вопросу</span><span><i/>Разбор задачи по SQL</span><span><i/>Тренировочная сессия</span></div></article>
-   <article className="tile tile-model"><div><Cpu className="feature-icon"/><h3>Своя модель</h3><p>Подключай облачные и локальные модели через OpenAI-совместимый API. Доступен и отдельный вариант с Codex CLI.</p></div><div className="tile-visual model-card" aria-hidden="true"><span>Модель и доступ</span><code>OpenAI-совместимый API</code><small>URL эндпоинта + ID модели</small></div></article>
-  </div>
- </section>
-
- <section className="section shell role-layout"><div className="section-intro">
-  <p className="eyebrow">Для кого</p><h2>Тренируйся на вопросах своей роли</h2><p>Не заучивай формулировку. Объясни, почему выбрал это решение и где оно не сработает.</p><a className="text-link" href={b+'/questions/'}>Все вопросы для тренировки <ChevronRight size={16}/></a>
- </div><div className="role-list">{roles.map(([role,q,slug,Icon])=><a href={b+'/'+slug+'/'} key={role} className="role-row"><Icon size={20}/><span><strong>{role}</strong><small>{q}</small></span><ChevronRight size={17}/></a>)}</div></section>
-
- <section id="start" className="section section-band anchor"><div className="shell"><div className="section-intro"><p className="eyebrow">Как начать</p><h2>Три шага до первой тренировки</h2></div>
-  <ol className="steps">{steps.map(([h,p],i)=><li key={h}><span className="step-number">0{i+1}</span><h3>{h}</h3><p>{p}</p></li>)}</ol>
-  <TrackedLink className="text-link" href={b+'/docs/'} event="docs_click">Открыть инструкцию по настройке <ChevronRight size={16}/></TrackedLink>
+ <section id="start" className="section section-band anchor"><div className="shell">
+   <div className="section-intro"><p className="eyebrow">Как начать</p><h2>Первая тренировка за три шага</h2></div>
+   <ol className="steps">{steps.map(([h,p],i)=><li key={h}><span className="step-number">0{i+1}</span><h3>{h}</h3><p>{p}</p></li>)}</ol>
+   <TrackedLink className="text-link" href={b+'/docs/'} event="docs_click">Инструкция по настройке <ChevronRight size={17}/></TrackedLink>
  </div></section>
 
- <section className="section shell value-layout"><div className="section-intro"><p className="eyebrow">Почему Quiet Helper</p><h2>Модель выбираешь ты</h2><p>Quiet Helper не требует своего облачного тарифа. Используй то подключение, которое подходит твоему бюджету и сценарию.</p></div>
-  <div className="value-card"><div className="value-title"><div><span className="micro">Стоимость приложения</span><strong>Бесплатно</strong></div><span className="device-pill"><Monitor size={15}/> Windows x64</span></div>
-   <ul>{['Без обязательной подписки на Quiet Helper','Свои облачные API и локальные модели','Гибкие настройки модели и распознавания','Текстовая история хранится локально','Публичный исходный код на GitHub'].map(x=><li key={x}><CircleCheck size={17}/>{x}</li>)}</ul>
-   <p>AI-провайдеры могут тарифицировать свои запросы отдельно. Локальное хранение истории не означает, что вся обработка происходит офлайн.</p>
-  </div>
+ <section id="faq" className="section shell faq-layout anchor">
+   <div className="section-intro"><p className="eyebrow">FAQ</p><h2>Частые вопросы</h2><p>Про цену, настройку и использование на интервью.</p></div><Faq/>
  </section>
 
- <section id="faq" className="section shell faq-layout anchor"><div className="section-intro"><p className="eyebrow">FAQ</p><h2>Частые вопросы</h2><p>Как настроить модель, что хранится локально и когда можно использовать AI на интервью.</p></div><Faq/></section>
-
- <section id="download" className="section shell anchor"><div className="final-card"><p className="eyebrow">Quiet Helper · v{config.version}</p><h2>Подготовься к следующему собеседованию с Quiet Helper</h2><div className="final-actions"><DownloadButton label="Скачать бесплатно для Windows"/><TrackedLink className="button ghost" href={config.product} event="github_click"><Github size={18}/> Посмотреть исходный код</TrackedLink></div><MobileShare/><p className="muted actual-release"><a href={b+'/download/'}>Windows x64 · Данные о релизе</a></p></div></section>
+ <section id="download" className="section shell anchor"><div className="final-card">
+   <p className="eyebrow"><Sparkles size={16}/> Quiet Helper для Windows</p>
+   <h2>Начни с одного вопроса.</h2><p>Скачай Quiet Helper бесплатно и попробуй первую тренировку.</p>
+   <div className="final-actions"><DownloadButton label="Скачать для Windows"/><TrackedLink className="button ghost" href={config.product} event="github_click"><Github size={18}/> Исходный код</TrackedLink></div>
+   <MobileShare/><p className="actual-release"><a href={b+'/download/'}>Windows x64 · v{config.version} · Сведения об установщике</a></p>
+ </div></section>
  </main><Footer/></>;
 }

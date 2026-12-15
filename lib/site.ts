@@ -19,7 +19,7 @@ export const config = {
   tiers: [{name:'Quiet Helper', price:0, currency:'RUB'}],
   copy: {
     customHero: Boolean(process.env.NEXT_PUBLIC_HERO_TITLE),
-    hero: process.env.NEXT_PUBLIC_HERO_TITLE || 'AI-помощник для технических собеседований',
+    hero: process.env.NEXT_PUBLIC_HERO_TITLE || 'На собеседование с уверенностью.',
     cta: process.env.NEXT_PUBLIC_HERO_CTA || 'Скачать бесплатно',
   },
 };

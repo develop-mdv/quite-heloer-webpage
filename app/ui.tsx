@@ -73,7 +73,7 @@ export function MobileShare() {
   try{await navigator.share({title:'Quiet Helper для Windows',url:shareLink});setStatus('Ссылка отправлена');track('mobile_share',{method:'system'});}
   catch(err){if(!(err instanceof DOMException && err.name==='AbortError')) await copy();}
  }
- return <div className="mobile-share"><p><Monitor size={17}/> Quiet Helper устанавливается на компьютер с Windows x64.</p><div className="share-actions"><button type="button" className="button" onClick={share}><Share2 size={17}/> Поделиться</button><button className="button ghost small" type="button" onClick={copy} aria-label="Скопировать ссылку"><Copy size={17}/> Копировать</button><a className="button ghost small" href={'https://t.me/share/url?url='+encodeURIComponent(shareLink)+'&text='+encodeURIComponent('Quiet Helper для Windows')} onClick={()=>track('mobile_share',{method:'telegram'})}><Send size={16}/> Telegram</a></div>
+ return <div className="mobile-share"><p><Monitor size={17}/> Quiet Helper устанавливается на компьютер с Windows x64.</p><div className="share-actions"><button type="button" className="button" onClick={share}><Share2 size={17}/> Отправить на ПК</button><button className="button ghost small" type="button" onClick={copy} aria-label="Скопировать ссылку"><Copy size={17}/> Копировать</button><a className="button ghost small" href={'https://t.me/share/url?url='+encodeURIComponent(shareLink)+'&text='+encodeURIComponent('Quiet Helper для Windows')} onClick={()=>track('mobile_share',{method:'telegram'})}><Send size={16}/> Telegram</a></div>
  <span className="share-status" aria-live="polite">{status}</span>{status.startsWith('Скопируй')&&<input aria-label="Ссылка на страницу скачивания" value={shareLink} readOnly onFocus={e=>e.currentTarget.select()}/>}</div>;
 }
 
@@ -100,7 +100,7 @@ export function Demo(){
   window.addEventListener('hashchange',hash);window.addEventListener('message',message);hash();
   return ()=>{window.removeEventListener('hashchange',hash);window.removeEventListener('message',message);};
  },[]);
- return <section id="demo" className="demo anchor" aria-label="Интерактивная демонстрация Quiet Helper">
+ return <section className="demo" aria-label="Интерактивная демонстрация Quiet Helper">
   <div className="demo-cap"><span><span className="demo-dot"/> Интерактивное демо</span><span className="demo-cap-aside">Интерфейс v0.2.0</span></div>
   {opened ? <iframe className="native-demo-frame" ref={frame} src={img('native-demo/')} title="Демо настоящего окна Quiet Helper"
     allow="microphone 'none'; camera 'none'; display-capture 'none'" referrerPolicy="no-referrer"/>
@@ -125,10 +125,17 @@ export const faq = [
  ['Можно ли использовать приложение во время реального интервью?','Сначала проверь правила работодателя и получи разрешение на использование AI и обработку разговора. Если это не разрешено, используй Quiet Helper до интервью, чтобы потренироваться.'],
  ['Есть ли версия для macOS?','Публичный установщик на момент запуска сайта доступен только для Windows x64.'],
 ];
-export function Faq(){return <div className="faq-list">{faq.map(([q,a],i)=><details key={q} className="faq-item" onToggle={e=>{if(e.currentTarget.open)track('faq_expand',{question:String(i+1)});}}><summary>{q}<span aria-hidden="true"/></summary><p>{a}</p></details>)}</div>;}
+function FaqItem({item}:{item:number}){
+ const [q,a]=faq[item];
+ return <details className="faq-item" onToggle={e=>{if(e.currentTarget.open)track('faq_expand',{question:String(item+1)});}}><summary>{q}<span aria-hidden="true"/></summary><p>{a}</p></details>;
+}
+export function Faq(){
+ return <div className="faq-list">{[2,1,3,5,8,9].map(item=><FaqItem key={item} item={item}/>)}
+ <details className="faq-item faq-more"><summary>Ещё вопросы<span aria-hidden="true"/></summary><div>{[0,4,6,7,10].map(item=><FaqItem key={item} item={item}/>)}</div></details></div>;
+}
 export function Footer(){
  const b=config.base;
- return <footer className="footer"><div className="shell footer-layout"><div><a className="brand" href={b+'/'}><img src={img('quiet-icon.png')} alt="" width="28" height="28"/><span>Quiet Helper</span></a><p>Desktop AI-ассистент для Windows.<br/>Готовься к техническим собеседованиям.</p></div>
+ return <footer className="footer"><div className="shell footer-layout"><div><a className="brand" href={b+'/'}><img src={img('quiet-icon.png')} alt="" width="28" height="28"/><span>Quiet Helper</span></a><p>AI-помощник для подготовки<br/>к собеседованиям на Windows.</p></div>
   <div><b>Продукт</b><a href={b+'/download/'}>Скачать</a><TrackedLink href={b+'/docs/'} event="docs_click">Документация</TrackedLink><a href={b+'/questions/'}>Вопросы для тренировки</a><a href={b+'/blog/'}>Блог</a></div>
   <div><b>Обратная связь</b><TrackedLink href={config.product} event="github_click">GitHub</TrackedLink><TrackedLink href={config.feedback} event="feedback_click">Написать через GitHub Issues</TrackedLink>{config.contact&&<a href={config.contact}>Контакты</a>}{config.socials.map(s=><a href={s.url} key={s.url}>{s.label}</a>)}</div>
   <div><b>Информация</b><a href={b+'/privacy/'}>Конфиденциальность</a><a href={b+'/terms/'}>Условия использования</a><Analytics/></div>

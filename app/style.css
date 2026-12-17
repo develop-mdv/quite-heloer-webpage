@@ -226,7 +226,7 @@ html:has(.shot-lightbox[open]) { overflow: hidden }
 .shot-lightbox::backdrop { background: rgb(18 14 24 / 88%) }
 .shot-lightbox-card { width: min(100%, 700px); padding: 0 8px 8px; border: 1px solid #62546f; border-radius: 14px; background: #211a2b; box-shadow: 0 14px 60px #08060b90 }
 .shot-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0 5px 9px }
-.shot-lightbox-bar p { margin: 0; font-size: .89rem; font-weight: 650 }
+.shot-lightbox .shot-lightbox-bar p { margin: 0; color: #f5eef9; font-size: .89rem; font-weight: 650 }
 .shot-lightbox-bar form { margin: 0 }
 .shot-close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; cursor: pointer; border: 0; border-radius: 8px; background: #392b49; color: white }
 .shot-close:hover { background: #503c66 }

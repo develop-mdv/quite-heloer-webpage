@@ -50,9 +50,9 @@ export function Header({home=false}:{home?:boolean}) {
   <a className="brand" href={homeUrl} aria-label="Quiet Helper, главная"><img src={img('quiet-icon.png')} alt="" width="30" height="30"/><span>Quiet Helper</span></a>
   <button className="nav-toggle icon-button" type="button" aria-expanded={expanded} aria-controls="site-nav" aria-label={expanded?'Закрыть меню':'Открыть меню'} onClick={()=>setExpanded(!expanded)}>{expanded?<X size={21}/>:<Menu size={21}/>}</button>
   <nav id="site-nav" className={expanded?'nav open':'nav'} aria-label="Основная навигация" onKeyDown={e=>{if(e.key==='Escape'){setExpanded(false);document.querySelector<HTMLButtonElement>('.nav-toggle')?.focus();}}}>
-   <a onClick={()=>setExpanded(false)} href={anchor('features')}>Возможности</a><a onClick={()=>setExpanded(false)} href={anchor('start')}>Как работает</a><a onClick={()=>setExpanded(false)} href={anchor('download')}>Скачать</a><a onClick={()=>setExpanded(false)} href={anchor('faq')}>FAQ</a>
+   <a onClick={()=>setExpanded(false)} href={anchor('features')}>Возможности</a><a onClick={()=>setExpanded(false)} href={anchor('start')}>Как работает</a><a onClick={()=>setExpanded(false)} href={anchor('download')}>Скачать</a><a onClick={()=>setExpanded(false)} href={anchor('pricing')}>Тарифы</a><a onClick={()=>setExpanded(false)} href={anchor('faq')}>FAQ</a>
   </nav>
-  <div className="nav-actions"><TrackedLink href={config.product} event="github_click" className="icon-button github-icon" ariaLabel="GitHub Quiet Helper"><Github size={20}/></TrackedLink><a className="button small" href={anchor('download')}>Скачать</a></div>
+  <div className="nav-actions">{config.cloud.accountUrl&&<a className="text-link" href={config.cloud.accountUrl}>Войти</a>}<TrackedLink href={config.product} event="github_click" className="icon-button github-icon" ariaLabel="GitHub Quiet Helper"><Github size={20}/></TrackedLink><a className="button small" href={anchor('download')}>Скачать</a></div>
  </div></header>;
 }
 export function TrackedLink({href,event,children,className,ariaLabel}:{href:string;event:EventName;children:React.ReactNode;className?:string;ariaLabel?:string}) {
@@ -115,7 +115,7 @@ export function DemoLink(){return <a className="button ghost" href="#demo"><span
 export const faq = [
  ['Что такое Quiet Helper?','Это desktop AI-помощник для технических собеседований и подготовки к ним. Он помогает разбирать заданные вопросы, выбранные задачи с экрана и тренировочные ответы.'],
  ['Как установить приложение?','Скачай установщик для Windows x64 со страницы загрузки и запусти его. Node.js и npm не нужны. При первом запуске подключи совместимого провайдера и проверь соединение. Windows может предупредить о неподписанной сборке.'],
- ['Бесплатное ли оно?','Установщик Quiet Helper можно скачать бесплатно. Обязательной подписки на Quiet Helper нет. Сторонний AI-провайдер может тарифицировать свои запросы отдельно.'],
+ ['Бесплатное ли оно?','Установщик Quiet Helper можно скачать бесплатно. Можно подключить свою модель и пользоваться приложением без подписки. Сторонние AI-сервисы могут брать плату за запросы. Отдельный платный облачный режим пока недоступен.'],
  ['Нужен ли API-ключ?','Только если его требует выбранный OpenAI-совместимый API. Для Codex CLI вместо ключа в приложении используется вход в Codex.'],
  ['Какие AI-модели поддерживаются?','Подходит модель доступного тебе OpenAI-совместимого API с подходящим ID. Для задач с экрана нужна поддержка изображений. Можно также настроить подключение Codex CLI отдельно.'],
  ['Можно ли использовать локальные модели?','Да, если локальный сервер предоставляет совместимый API. Локальное распознавание через Whisper настраивается отдельно; при недоступности локального пути возможен переход на облачный STT.'],

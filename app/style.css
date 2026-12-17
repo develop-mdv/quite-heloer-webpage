@@ -196,3 +196,20 @@ code,kbd { font-family: ui-monospace,SFMono-Regular,Consolas,monospace }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important }
 }
+
+/* Quiet Helper Cloud is announced separately from the free desktop app. */
+.pricing-head{display:flex;align-items:flex-end;justify-content:space-between;gap:1.75rem;margin-bottom:1.75rem}
+.pricing-head .section-intro{margin:0;max-width:38rem}
+.pricing-head .button{flex:none}
+.cloud-pricing{padding:clamp(1.25rem,4vw,2.5rem);border-radius:1.5rem;border:1px solid #e6ddd1;background:#f6eee3}
+.cloud-pricing-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+.cloud-pricing-head h3{margin:.5rem 0 0;font:550 clamp(1.35rem,3vw,2rem)/1.2 'Literata Variable',Georgia,serif}
+.cloud-badge{border:1px solid #d5c6b0;background:#fffaf1;color:#624e35;border-radius:20rem;padding:.38rem .75rem;white-space:nowrap;font-size:.8rem;font-weight:650}
+.cloud-note{max-width:42rem;color:#554b40;margin:1rem 0 1.5rem;line-height:1.6}
+.cloud-grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}
+.cloud-grid li{border:1px solid #e8dfd3;border-radius:1rem;background:#fffdfa;padding:1.15rem;min-width:0}
+.cloud-grid h4{margin:0;font-size:1rem}
+.cloud-grid p{margin:.5rem 0 0;color:#60564a;font-size:.92rem;line-height:1.5}
+.cloud-grid .cloud-price{font:650 2rem/1.12 'Literata Variable',Georgia,serif;color:#26211f;margin-top:.85rem}
+.cloud-grid .cloud-duration{color:#44382b;font-weight:650}
+@media(max-width:700px){.pricing-head,.cloud-pricing-head{flex-direction:column;align-items:flex-start;gap:.9rem}.cloud-grid{grid-template-columns:1fr}}

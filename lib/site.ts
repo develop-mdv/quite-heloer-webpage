@@ -6,17 +6,25 @@ export const config = {
   name: 'Quiet Helper',
   title: 'Quiet Helper — AI-помощник для технических собеседований',
   description: 'Готовься к техническим собеседованиям с Quiet Helper для Windows x64. Разбирай вопросы из разговора и с экрана, подключай свои AI-модели. Бесплатное скачивание.',
-  url: (process.env.NEXT_PUBLIC_SITE_URL || 'https://develop-mdv.github.io/quite-heloer-webpage').replace(/\/$/, ''),
+  url: (process.env.NEXT_PUBLIC_SITE_URL || 'https://quiet-helper.ru').replace(/\/$/, ''),
   base: process.env.NEXT_PUBLIC_BASE_PATH || '',
   product, version, release, installer, sizeMiB:129,
   download: product + '/releases/download/v' + version + '/' + installer,
   checksum: '923da183f72344d0d2d6e64f5e7e50725266d64e2a0fde1fa0f069584d775315',
   setup: product + '#настройка',
   feedback: product + '/issues/new/choose',
-  contact: '',
+  contact: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ? 'mailto:' + process.env.NEXT_PUBLIC_SUPPORT_EMAIL : '',
   socials: [] as {label:string; url:string}[],
   metrikaId: (process.env.NEXT_PUBLIC_METRIKA_ID || '').replace(/[^0-9]/g, ''),
-  tiers: [{name:'Quiet Helper', price:0, currency:'RUB'}],
+  cloud: {
+    // Set only when the production account portal is ready.
+    accountUrl: process.env.NEXT_PUBLIC_ACCOUNT_URL || '',
+    tiers: [
+      {name:'Одно собеседование', price:100, label:'Один сеанс', description:'Попробовать облачный режим на одной тренировке.'},
+      {name:'Неделя', price:500, label:'7 дней доступа', description:'Подготовиться к нескольким интервью за неделю.'},
+      {name:'Месяц', price:1200, label:'30 дней доступа', description:'Готовиться в своём темпе в течение месяца.'},
+    ],
+  },
   copy: {
     customHero: Boolean(process.env.NEXT_PUBLIC_HERO_TITLE),
     hero: process.env.NEXT_PUBLIC_HERO_TITLE || 'На собеседование с уверенностью.',

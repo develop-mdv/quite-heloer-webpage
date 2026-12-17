@@ -1,0 +1,85 @@
+name: Quiet Helper production
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quiet-helper-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SITE_URL: https://quiet-helper.ru
+      NEXT_PUBLIC_BASE_PATH: ''
+      NEXT_PUBLIC_SUPPORT_EMAIL: ${{ vars.NEXT_PUBLIC_SUPPORT_EMAIL }}
+      NEXT_PUBLIC_ACCOUNT_URL: ${{ vars.NEXT_PUBLIC_ACCOUNT_URL }}
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: python3 deploy/test_receive.py
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
+      - name: Validate export and package
+        run: |
+          set -euo pipefail
+          test -s out/index.html
+          test -s out/download/index.html
+          test -s out/native-demo/index.html
+          grep -Fq 'https://quiet-helper.ru/' out/sitemap.xml
+          printf '%s\n' "$GITHUB_SHA" > out/qh-release.txt
+          tar -czf quiet-helper-site.tar.gz -C out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quiet-helper-site
+          path: quiet-helper-site.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.QH_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment:
+      name: production
+      url: https://quiet-helper.ru/
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: quiet-helper-site
+      - name: Publish over SSH
+        env:
+          SSH_KEY: ${{ secrets.QH_DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.QH_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${SSH_KEY:?Missing production secret QH_DEPLOY_SSH_KEY}"
+          : "${SSH_KNOWN_HOSTS:?Missing production secret QH_DEPLOY_KNOWN_HOSTS}"
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset SSH_KEY SSH_KNOWN_HOSTS
+          archive_hash=$(sha256sum quiet-helper-site.tar.gz | cut -d' ' -f1)
+          timeout 180 ssh -T -i "$ssh_dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=15 \
+            qh-deploy@195.209.220.109 "$GITHUB_SHA $archive_hash" < quiet-helper-site.tar.gz
+          test "$(curl -fsS --connect-timeout 10 --max-time 25 https://quiet-helper.ru/qh-release.txt)" = "$GITHUB_SHA"

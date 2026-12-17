@@ -43,8 +43,8 @@ export default function Home(){
      <DownloadButton/>
    </div>
    <div className="cloud-pricing">
-     <div className="cloud-pricing-head"><div><p className="eyebrow">Quiet Helper Cloud</p><h3>Облачный режим без своего API-ключа</h3></div><span className="cloud-badge">Готовится к запуску</span></div>
-     <p className="cloud-note">Три варианта разового доступа без автопродления. Облачный режим и оплата пока недоступны. Модели и лимиты опубликуем до запуска.</p>
+     <div className="cloud-pricing-head"><div><p className="eyebrow">Quiet Helper Cloud</p><h3>Готовься к собеседованию без настройки AI</h3></div><span className="cloud-badge">Готовится к запуску</span></div>
+     <p className="cloud-note">В Cloud AI уже подключён: не нужно выбирать сервис, регистрироваться у провайдера и вводить ключ. Ты платишь за готовый доступ на одну тренировку, неделю или месяц. Без автопродления. Покупка пока недоступна.</p>
      <ul className="cloud-grid" aria-label="Планируемые облачные тарифы">
        {config.cloud.tiers.map(tier=><li key={tier.name}><h4>{tier.name}</h4><p className="cloud-price">{tier.price.toLocaleString('ru-RU')} ₽</p><p className="cloud-duration">{tier.label}</p><p>{tier.description}</p></li>)}
      </ul>

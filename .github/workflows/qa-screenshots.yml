@@ -13,75 +13,85 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: develop-mdv/Quiet-Helper
-          ref: de9cd0c7af61f256951ed0db690885c63cb4f3f7
+          ref: 8decb853b8518e1beb904f80900387318d08fc7b
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Build current main revision on Windows
+      - name: Build candidate revision on Windows
         working-directory: product
         run: |
           npm ci
           npm run build
           npm exec -- install-electron
-          npm install --prefix capture-deps --no-audit --no-fund playwright-core@1.66.0
-      - name: Capture actual application windows with synthetic history
+          npm install --prefix capture-deps --no-audit --no-fund playwright-core@1.66.0 @openai/codex@0.179.0
+      - name: Verify settings and capture actual Codex UI
         working-directory: product
         shell: pwsh
         run: |
+          $env:Path = "$(Join-Path $PWD 'capture-deps/node_modules/.bin');$env:Path"
           @'
           const { _electron } = require('./capture-deps/node_modules/playwright-core');
+          const assert = require('node:assert/strict');
           const fs = require('node:fs');
           const path = require('node:path');
           const os = require('node:os');
           const profile = fs.mkdtempSync(path.join(os.tmpdir(),'qh-capture-'));
-          const now=Date.now();
-          const sql = [
-            '### LEFT JOIN сохраняет строки без пары',
-            '',
-            '**INNER JOIN** возвращает только совпавшие пары. **LEFT JOIN** сохраняет каждого пользователя; поля заказа будут **NULL**, если заказа нет.',
-            '',
-            '```sql',
-            'SELECT u.name, o.id',
-            'FROM users AS u',
-            'LEFT JOIN orders AS o',
-            '  ON o.user_id = u.id;',
-            '```',
-            '',
-            'Например, Анна без заказов всё равно будет в результате.'
-          ].join('\n');
-          const turns=[
-            {id:'sample1',question:'Чем генератор отличается от списка?',answer:'Генератор выдаёт элементы по одному, а список хранит всю последовательность.'},
-            {id:'sample2',question:'Чем LEFT JOIN отличается от INNER JOIN?',answer:sql}
-          ];
-          fs.writeFileSync(path.join(profile,'interviews.json'),JSON.stringify({current:{id:'practice-demo',startedAt:now,turns},archived:[]}));
-          fs.writeFileSync(path.join(profile,'settings.json'),JSON.stringify({onboardingComplete:true,behavior:{overlayOpacity:1},provider:{kind:'apikey',baseUrl:'http://127.0.0.1:8080/v1',model:'local-model'}}));
+          fs.writeFileSync(path.join(profile,'settings.json'),JSON.stringify({
+            onboardingComplete:true,behavior:{overlayOpacity:1},
+            provider:{kind:'oauth-chatgpt',model:'',source:'codex-cli'},
+            apiConnection:{baseUrl:'http://127.0.0.1:8080/v1',model:''},
+            stt:{mode:'cloud-api',apiModel:'whisper-1',customApiModels:[]},
+            knowledgeBase:{searchMode:'hybrid',embeddingModel:'text-embedding-3-small',customEmbeddingModels:[]}
+          }));
           const bootstrap=path.join(process.cwd(),'capture-bootstrap.cjs');
           fs.writeFileSync(bootstrap,"require('electron').app.setPath('userData',process.env.QH_CAPTURE_PROFILE);require('./out/main/index.js');");
           const out=path.join(process.cwd(),'capture-output');fs.mkdirSync(out,{recursive:true});
           (async()=>{
-            const app=await _electron.launch({executablePath:require('electron'),args:[bootstrap,'--force-device-scale-factor=1.5'],env:{...process.env,QH_CAPTURE_PROFILE:profile},timeout:60000});
+            const app=await _electron.launch({executablePath:require('electron'),args:[bootstrap,'--force-device-scale-factor=1.5'],env:{...process.env,QH_CAPTURE_PROFILE:profile,CODEX_HOME:path.join(profile,'codex')},timeout:60000});
             try {
               const overlay=await app.firstWindow({timeout:30000});
               await overlay.getByText('Готов помочь. Способы задать вопрос:',{exact:true}).waitFor({timeout:20000});
-              await overlay.screenshot({path:path.join(out,'quiet-helper-main.png'),animations:'disabled'});
-              await overlay.getByRole('button',{name:'История',exact:true}).click();
-              await overlay.getByRole('combobox',{name:'Собеседование'}).locator('option[value="practice-demo"]').waitFor({state:'attached',timeout:15000});
-              await overlay.getByRole('combobox',{name:'Собеседование'}).selectOption('practice-demo');
-              await overlay.getByText('Чем генератор отличается от списка?',{exact:false}).first().waitFor({timeout:15000});
-              await overlay.screenshot({path:path.join(out,'quiet-helper-history.png'),animations:'disabled'});
-              await overlay.getByText('Чем LEFT JOIN отличается от INNER JOIN?',{exact:true}).click();
-              await overlay.getByText('LEFT JOIN сохраняет строки без пары',{exact:true}).waitFor({timeout:10000});
-              await overlay.screenshot({path:path.join(out,'quiet-helper-answer.png'),animations:'disabled'});
               const [settings]=await Promise.all([app.waitForEvent('window',{timeout:15000}),overlay.getByTitle('Настройки',{exact:true}).click()]);
-              await settings.getByText('Модель и доступ',{exact:false}).first().waitFor({timeout:15000});
-              await settings.screenshot({path:path.join(out,'quiet-helper-settings.png'),animations:'disabled'});
-              await settings.screenshot({path:path.join(out,'quiet-helper-settings-full.png'),animations:'disabled',fullPage:true});
-              const sections=settings.locator('.settings .section');
-              for(let i=0;i<await sections.count();i++){
-                await sections.nth(i).screenshot({path:path.join(out,'quiet-helper-settings-'+String(i+1).padStart(2,'0')+'.png'),animations:'disabled'});
-              }
+              await settings.getByRole('heading',{name:'Модель и доступ'}).waitFor({timeout:15000});
+              const provider=settings.locator('.section').nth(0);
+              const stt=settings.locator('.section').nth(1);
+              const kb=settings.locator('.section').nth(3);
+              assert.equal(await provider.locator('.pill-group').first().locator('.pill').count(),2);
+              assert.match(await provider.locator('.pill-group').first().locator('.active').innerText(),/Codex/);
+              assert.equal(await settings.getByText('Полный цикл API',{exact:false}).count(),0);
+              assert.equal(await settings.getByText(/Google Gemini|Claude \(OAuth\)/).count(),0);
+              const add=async(section,id,model)=>{
+                await section.getByRole('button',{name:'Добавить модель…',exact:true}).click();
+                await section.getByRole('textbox',{name:'ID новой модели'}).fill(model);
+                await section.getByRole('button',{name:'Добавить',exact:true}).click();
+                assert.equal(await settings.locator('#'+id).inputValue(),model);
+              };
+              await add(stt,'speech-api-model','gpt-4o-mini-transcribe');
+              await add(kb,'embedding-model','text-embedding-3-large');
+              await add(stt,'speech-api-model','temporary-test');
+              await stt.getByRole('button',{name:'Убрать из списка',exact:true}).click();
+              assert.equal(await settings.locator('#speech-api-model option[value="temporary-test"]').count(),0);
+              await settings.locator('#speech-api-model').selectOption('gpt-4o-mini-transcribe');
+              await settings.locator('#embedding-model').selectOption('text-embedding-3-small');
+              await settings.getByRole('button',{name:'Сохранить',exact:true}).click();
+              await settings.getByText('Сохранено',{exact:true}).waitFor({timeout:10000});
+              await settings.reload();
+              await settings.getByRole('heading',{name:'Модель и доступ'}).waitFor({timeout:15000});
+              assert.equal(await settings.locator('#speech-api-model').inputValue(),'gpt-4o-mini-transcribe');
+              assert.equal(await settings.locator('#speech-api-model option').count(),3);
+              assert.equal(await settings.locator('#embedding-model').inputValue(),'text-embedding-3-small');
+              assert.equal(await settings.locator('#embedding-model option').count(),3);
+              await settings.getByRole('button',{name:'Обновить список моделей',exact:true}).waitFor({timeout:25000});
+              await provider.screenshot({path:path.join(out,'01-codex-provider.png'),animations:'disabled'});
+              await stt.screenshot({path:path.join(out,'02-speech-api-models.png'),animations:'disabled'});
+              await kb.screenshot({path:path.join(out,'03-embedding-models.png'),animations:'disabled'});
+              await stt.getByText('Codex (подписка ChatGPT)',{exact:true}).click();
+              assert.equal(await settings.locator('#speech-api-model').count(),0);
+              await stt.screenshot({path:path.join(out,'04-speech-codex.png'),animations:'disabled'});
+              await settings.screenshot({path:path.join(out,'05-settings-full-codex.png'),animations:'disabled',fullPage:true});
+              console.log('Verified provider choices, removal of full-cycle banner, legacy model migration, add/select/delete, save/reload and STT Codex visibility.');
             } finally {await app.close();}
           })().catch(err=>{console.error(err);process.exit(1);});
           '@ | Set-Content -Encoding utf8 capture.cjs

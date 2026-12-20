@@ -64,11 +64,16 @@ jobs:
             const app=await _electron.launch({executablePath:require('electron'),args:[bootstrap,'--force-device-scale-factor=1.5'],env:{...process.env,QH_CAPTURE_PROFILE:profile},timeout:60000});
             try {
               const overlay=await app.firstWindow({timeout:30000});
-              await overlay.getByText('LEFT JOIN сохраняет строки без пары',{exact:true}).waitFor({timeout:20000});
-              await overlay.screenshot({path:path.join(out,'quiet-helper-answer.png'),animations:'disabled'});
+              await overlay.getByText('Готов помочь. Способы задать вопрос:',{exact:true}).waitFor({timeout:20000});
+              await overlay.screenshot({path:path.join(out,'quiet-helper-main.png'),animations:'disabled'});
               await overlay.getByRole('button',{name:'История',exact:true}).click();
+              await overlay.getByRole('combobox',{name:'Собеседование'}).locator('option[value="practice-demo"]').waitFor({state:'attached',timeout:15000});
+              await overlay.getByRole('combobox',{name:'Собеседование'}).selectOption('practice-demo');
               await overlay.getByText('Чем генератор отличается от списка?',{exact:false}).first().waitFor({timeout:15000});
               await overlay.screenshot({path:path.join(out,'quiet-helper-history.png'),animations:'disabled'});
+              await overlay.getByText('Чем LEFT JOIN отличается от INNER JOIN?',{exact:true}).click();
+              await overlay.getByText('LEFT JOIN сохраняет строки без пары',{exact:true}).waitFor({timeout:10000});
+              await overlay.screenshot({path:path.join(out,'quiet-helper-answer.png'),animations:'disabled'});
               const [settings]=await Promise.all([app.waitForEvent('window',{timeout:15000}),overlay.getByTitle('Настройки',{exact:true}).click()]);
               await settings.getByText('Модель и доступ',{exact:false}).first().waitFor({timeout:15000});
               await settings.screenshot({path:path.join(out,'quiet-helper-settings.png'),animations:'disabled'});

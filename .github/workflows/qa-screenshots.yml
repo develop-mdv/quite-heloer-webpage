@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: develop-mdv/Quiet-Helper
-          ref: df175397440bdaba9294df90d1c8c65756ac17f1
+          ref: baff6f4d6a6099ce92c4855577df2b10fe282645
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -58,6 +58,9 @@ jobs:
               const provider=settings.locator('.section').nth(0);
               const stt=settings.locator('.section').nth(1);
               const kb=settings.locator('.section').nth(3);
+              assert.equal(await stt.locator('.pill').count(),2);
+              assert.equal(await stt.getByText('Локальный Whisper',{exact:false}).count(),0);
+              assert.equal(await stt.getByText('Модель Whisper',{exact:true}).count(),0);
               assert.equal(await provider.locator('.pill-group').first().locator('.pill').count(),2);
               assert.match(await provider.locator('.pill-group').first().locator('.active').innerText(),/Codex/);
               assert.equal(await settings.getByText('Полный цикл API',{exact:false}).count(),0);

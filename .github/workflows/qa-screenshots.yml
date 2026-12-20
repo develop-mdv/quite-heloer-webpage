@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: develop-mdv/Quiet-Helper
-          ref: 8decb853b8518e1beb904f80900387318d08fc7b
+          ref: f02ddccbf866976cedb145bfb721f179286497b5
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -84,12 +84,19 @@ jobs:
               assert.equal(await settings.locator('#embedding-model').inputValue(),'text-embedding-3-small');
               assert.equal(await settings.locator('#embedding-model option').count(),3);
               await settings.getByRole('button',{name:'Обновить список моделей',exact:true}).waitFor({timeout:25000});
-              await provider.screenshot({path:path.join(out,'01-codex-provider.png'),animations:'disabled'});
-              await stt.screenshot({path:path.join(out,'02-speech-api-models.png'),animations:'disabled'});
-              await kb.screenshot({path:path.join(out,'03-embedding-models.png'),animations:'disabled'});
+              const captureSection=async(locator,name)=>{
+                const clip=await locator.evaluate(el=>{
+                  const r=el.getBoundingClientRect();
+                  return {x:r.x+window.scrollX,y:r.y+window.scrollY,width:r.width,height:r.height};
+                });
+                await settings.screenshot({path:path.join(out,name),animations:'disabled',fullPage:true,clip});
+              };
+              await captureSection(provider,'01-codex-provider.png');
+              await captureSection(stt,'02-speech-api-models.png');
+              await captureSection(kb,'03-embedding-models.png');
               await stt.getByText('Codex (подписка ChatGPT)',{exact:true}).click();
               assert.equal(await settings.locator('#speech-api-model').count(),0);
-              await stt.screenshot({path:path.join(out,'04-speech-codex.png'),animations:'disabled'});
+              await captureSection(stt,'04-speech-codex.png');
               await settings.screenshot({path:path.join(out,'05-settings-full-codex.png'),animations:'disabled',fullPage:true});
               console.log('Verified provider choices, removal of full-cycle banner, legacy model migration, add/select/delete, save/reload and STT Codex visibility.');
             } finally {await app.close();}

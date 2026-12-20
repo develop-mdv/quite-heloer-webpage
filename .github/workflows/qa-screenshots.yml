@@ -13,13 +13,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: develop-mdv/Quiet-Helper
-          ref: v0.2.0
+          ref: de9cd0c7af61f256951ed0db690885c63cb4f3f7
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Build the tagged Windows Electron application
+      - name: Build current main revision on Windows
         working-directory: product
         run: |
           npm ci
@@ -72,6 +72,11 @@ jobs:
               const [settings]=await Promise.all([app.waitForEvent('window',{timeout:15000}),overlay.getByTitle('Настройки',{exact:true}).click()]);
               await settings.getByText('Модель и доступ',{exact:false}).first().waitFor({timeout:15000});
               await settings.screenshot({path:path.join(out,'quiet-helper-settings.png'),animations:'disabled'});
+              await settings.screenshot({path:path.join(out,'quiet-helper-settings-full.png'),animations:'disabled',fullPage:true});
+              const sections=settings.locator('.settings .section');
+              for(let i=0;i<await sections.count();i++){
+                await sections.nth(i).screenshot({path:path.join(out,'quiet-helper-settings-'+String(i+1).padStart(2,'0')+'.png'),animations:'disabled'});
+              }
             } finally {await app.close();}
           })().catch(err=>{console.error(err);process.exit(1);});
           '@ | Set-Content -Encoding utf8 capture.cjs

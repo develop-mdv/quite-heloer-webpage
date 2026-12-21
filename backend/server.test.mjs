@@ -1,0 +1,80 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {createApp} from './server.mjs';
+
+const settings={mode:'test',aiMode:'mock',merchantLogin:'fixture-merchant',testPassword1:'fixture-test-pass-1',testPassword2:'fixture-test-pass-2',hashAlgorithm:'sha256',accessSecret:'a'.repeat(43),adminToken:'b'.repeat(43),port:8787};
+const sign=(...fields)=>createHash(settings.hashAlgorithm).update(fields.join(':')).digest('hex');
+const admin={Authorization:'Bearer '+settings.adminToken};
+function wav(seconds=1){const bytes=seconds*32000,b=Buffer.alloc(44+bytes);b.write('RIFF',0);b.writeUInt32LE(36+bytes,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(bytes,40);return b;}
+
+test('test payment flow, authoritative callback, persistent one-time grant and managed routes',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'qh-cloud-test-')),cfg={...settings,dbPath:join(dir,'test.sqlite')};
+ let now=Date.parse('2026-12-21T12:00:00Z'),app=createApp(cfg,{now:()=>now}),base;
+ const listen=async()=>{await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port+'/api/v1';};
+ await listen();t.after(async()=>{await app.close();rmSync(dir,{recursive:true,force:true});});
+ const req=(path,opts={})=>fetch(base+path,opts);
+ const post=(path,data,headers={})=>req(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+ const fetchOrder=async id=>await (await req('/test/orders/'+id,{headers:admin})).json();
+ const create=async plan=>(await post('/test/orders',{plan},admin)).json();
+ const callback=(id,sum,signature=sign(sum,String(id),settings.testPassword2))=>req('/robokassa/result',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({InvId:String(id),OutSum:sum,SignatureValue:signature})});
+ assert.equal((await req('/health')).status,200);
+ assert.equal((await post('/test/orders',{plan:'session'})).status,401);
+ assert.equal((await post('/test/orders',{plan:'unknown'},admin)).status,400);
+ const order=await create('session'),url=new URL(order.paymentUrl);
+ assert.equal(order.amount,'100.00');assert.equal(url.hostname,'auth.robokassa.ru');assert.equal(url.searchParams.get('IsTest'),'1');assert.equal(url.searchParams.get('SignatureValue'),sign(settings.merchantLogin,'100.00',String(order.id),settings.testPassword1));
+ assert.equal((await create('week')).amount,'500.00');assert.equal((await create('month')).amount,'1200.00');
+ assert.equal((await req('/robokassa/return?InvId='+order.id)).status,200);
+ assert.equal((await req('/robokassa/fail?InvId='+order.id)).status,200);
+ assert.equal((await fetchOrder(order.id)).paid,false);assert.equal((await fetchOrder(order.id)).accessCode,null);
+ assert.equal((await callback(order.id,'100.00','deadbeef')).status,403);
+ assert.equal((await callback(order.id,'99.99')).status,400);
+ assert.equal((await callback(order.id,'100.000001')).status,400);
+ assert.equal((await callback(order.id+1,'100.00')).status,404);
+ assert.equal((await callback(order.id,'100.00',sign('100.00',String(order.id),settings.testPassword1))).status,403);
+ // Simulate losing the response after payment and resend the same notification.
+ const first=await callback(order.id,'100.00');assert.equal(await first.text(),'OK'+order.id);
+ const paid=await fetchOrder(order.id);assert.equal(paid.paid,true);assert.match(paid.accessCode,/^QHT-/);assert.equal(paid.access.active,false);
+ assert.equal((await post('/activate',{code:'wrong'})).status,400);
+ const a=await (await post('/activate',{code:paid.accessCode})).json();assert.equal(a.active,true);assert.equal(a.expiresAt,'2026-12-21T14:00:00.000Z');assert.equal(a.limits.requestsRemaining,20);
+ now+=60000;
+ const duplicate=await callback(order.id,'100.000000');assert.equal(await duplicate.text(),'OK'+order.id);
+ const retry=await (await post('/activate',{code:paid.accessCode})).json();assert.equal(retry.token,a.token);assert.equal(retry.expiresAt,a.expiresAt);
+ assert.equal(app.db.prepare('select count(*) as n from grants').get().n,1);
+ assert.equal((await fetchOrder(order.id)).paidAt,paid.paidAt);
+ assert.equal((await req('/test/orders/'+order.id)).status,401);
+ const h={Authorization:'Bearer '+a.token};
+ assert.equal((await req('/access')).status,401);assert.equal((await req('/access',{headers:h})).status,200);
+ const chat={model:'quiet-helper-chat',messages:[{role:'user',content:'synthetic'}],stream:true};
+ assert.equal((await post('/chat/completions',chat)).status,401);
+ assert.equal((await post('/chat/completions',{...chat,model:'other'},h)).status,400);
+ const stream=await post('/chat/completions',chat,h);assert.match(await stream.text(),/Тестовый ответ.*\n[\s\S]*\[DONE\]/);
+ const emb=await (await post('/embeddings',{model:'quiet-helper-embedding',input:['test','test']},h)).json();assert.equal(emb.data.length,2);assert.deepEqual(emb.data[0].embedding,emb.data[1].embedding);
+ const form=new FormData();form.append('file',new Blob([wav(2)],{type:'audio/wav'}),'sample.wav');form.append('model','quiet-helper-stt');
+ const stt=await req('/audio/transcriptions',{method:'POST',headers:h,body:form});assert.equal(stt.status,200);assert.match((await stt.json()).text,/Тестовая транскрипция/);
+ const status=await (await req('/access',{headers:h})).json();assert.deepEqual(status.limits,{requestsRemaining:17,audioSecondsRemaining:118});
+ await app.close();app=createApp(cfg,{now:()=>now});await listen();
+ assert.deepEqual((await (await req('/access',{headers:h})).json()).limits,status.limits);
+ // Concurrent requests cannot exceed the remaining quota.
+ const last=await Promise.all(Array.from({length:18},()=>post('/chat/completions',{...chat,stream:false},h)));
+ assert.equal(last.filter(r=>r.status===200).length,17);
+ assert.equal(last.filter(r=>r.status===402).length,1);
+ assert.equal((await (await req('/access',{headers:h})).json()).limits.requestsRemaining,0);
+ const callbackDuplicate=await req('/robokassa/result?'+new URLSearchParams({InvId:String(order.id),OutSum:'100.00',SignatureValue:sign('100.00',String(order.id),settings.testPassword2)}));
+ assert.equal(await callbackDuplicate.text(),'OK'+order.id);
+ assert.equal((await (await req('/access',{headers:h})).json()).limits.requestsRemaining,0);
+ const exp=Date.parse(a.expiresAt);now=exp;
+ assert.equal((await (await req('/access',{headers:h})).json()).active,false);
+ assert.equal((await post('/chat/completions',chat,h)).status,402);
+ assert.equal((await post('/activate',{code:paid.accessCode})).status,402);
+ assert.equal((await req('/test/orders/'+order.id+'/revoke',{method:'POST',headers:admin})).status,200);
+ assert.equal((await req('/access',{headers:h})).status,401);
+ assert.equal((await post('/activate',{code:paid.accessCode})).status,401);
+});
+test('refuses any live or real-AI configuration',()=>{
+ assert.throws(()=>createApp({...settings,mode:'live',dbPath:':memory:'}),/Only mode=test/);
+ assert.throws(()=>createApp({...settings,aiMode:'real',dbPath:':memory:'}),/Only mode=test/);
+});

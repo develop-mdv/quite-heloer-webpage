@@ -1,0 +1,30 @@
+name: Cloud backend sandbox
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'deploy/install-cloud-test.sh'
+      - 'deploy/cloud-test.nginx-snippet.conf'
+      - '.github/workflows/cloud-backend-test.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'deploy/install-cloud-test.sh'
+      - 'deploy/cloud-test.nginx-snippet.conf'
+      - '.github/workflows/cloud-backend-test.yml'
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test backend/server.test.mjs
+      - run: bash -n deploy/install-cloud-test.sh
+      - run: node --check backend/operator.mjs

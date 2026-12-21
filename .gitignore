@@ -5,3 +5,9 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 public/native-demo/
+
+# Cloud sandbox data and credentials (must never be committed)
+backend/config.json
+backend/*.sqlite
+backend/*.sqlite-*
+backend/.env*

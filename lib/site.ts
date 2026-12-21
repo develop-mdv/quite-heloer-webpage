@@ -13,7 +13,17 @@ export const config = {
   checksum: '923da183f72344d0d2d6e64f5e7e50725266d64e2a0fde1fa0f069584d775315',
   setup: product + '#настройка',
   feedback: product + '/issues/new/choose',
-  contact: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ? 'mailto:' + process.env.NEXT_PUBLIC_SUPPORT_EMAIL : '',
+  // Public business details supplied by the seller for the storefront and legal notices.
+  seller: {
+    name: 'Майборода Дмитрий Владимирович',
+    inn: '463202851753',
+    status: 'Самозанятый (НПД)',
+    city: 'г. Курск, Россия',
+    email: 'dima_may@bk.ru',
+    phone: '+7 (962) 375-37-72',
+    phoneHref: '+79623753772',
+  },
+  contact: 'mailto:' + (process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'dima_may@bk.ru'),
   socials: [] as {label:string; url:string}[],
   metrikaId: (process.env.NEXT_PUBLIC_METRIKA_ID || '').replace(/[^0-9]/g, ''),
   cloud: {
@@ -33,5 +43,5 @@ export const config = {
 };
 export const img = (path: string) => config.base + '/'+path;
 export const absolute = (path = '') => config.url + '/' + path.replace(/^\//, '');
-export const availableRoutes = ['blog','questions','interview/sql','interview/python','interview/qa','interview/data-analyst','interview/system-analyst','download','docs','privacy','terms'];
+export const availableRoutes = ['blog','questions','interview/sql','interview/python','interview/qa','interview/data-analyst','interview/system-analyst','download','docs','privacy','terms','offer'];
 export const futureRoutes = ['alternatives/pluely','alternatives/cluely','alternatives/sobes-tech'];

@@ -25,6 +25,7 @@ export default async function Article({params}:{params:Promise<{slug:string[]}>}
   <details className="faq-item"><summary>SHA-256 установщика<span aria-hidden="true"/></summary><code>{config.checksum}</code></details>
  </div>}
  {t.sections.map(s=><section key={s.heading}><h2>{s.heading}</h2><p>{s.body}</p>{s.code&&<pre><code>{s.code}</code></pre>}</section>)}
+ {path==='ii-dlya-poiska-raboty'&&<section><h2>Вопросы под твою роль</h2><div className="article-links"><a href={b+'/interview/data-analyst/'}>Аналитик данных</a><a href={b+'/interview/system-analyst/'}>Системный аналитик</a><a href={b+'/interview/qa/'}>QA</a><a href={b+'/interview/sql/'}>SQL</a></div></section>}
  {path==='docs'&&<TrackedLink href={config.setup} event="docs_click" className="text-link">Полная документация на GitHub</TrackedLink>}
  {path==='privacy'&&<section><h2>Правила внешних сервисов</h2><div className="article-links"><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a><a href="https://robokassa.com/privacy-policy/">Robokassa</a><a href="https://alltokens.ru/legal/privacy-policy">AllTokens</a><a href="https://polza.ai/documents/user-agreement">Polza AI</a></div></section>}
  {path==='offer'&&<section><h2>Связанные документы</h2><div className="article-links"><a href={b+'/privacy/'}>Политика обработки персональных данных</a><a href={b+'/terms/'}>Условия использования приложения</a><a href={b+'/#pricing'}>Тарифы Cloud</a><a href={'mailto:'+config.seller.email}>Связаться с поддержкой</a></div></section>}

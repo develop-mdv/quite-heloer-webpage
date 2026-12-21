@@ -11,6 +11,12 @@ export const config = {
   product, version, release, installer, sizeMiB:129,
   download: product + '/releases/download/v' + version + '/' + installer,
   checksum: '923da183f72344d0d2d6e64f5e7e50725266d64e2a0fde1fa0f069584d775315',
+  pilotBeta: {
+    version: "v0.3.0-beta.1",
+    download: "https://github.com/develop-mdv/Quiet-Helper/releases/download/v0.3.0-beta.1/Quiet-Helper-Setup-0.3.0-beta.1-x64.exe",
+    release: "https://github.com/develop-mdv/Quiet-Helper/releases/tag/v0.3.0-beta.1",
+    checksum: "875121867d2dd3351a30e745622c3e1ca3979c37631cf3a5778a735cdf795541",
+  },
   setup: product + '#настройка',
   feedback: product + '/issues/new/choose',
   // Public business details supplied by the seller for the storefront and legal notices.

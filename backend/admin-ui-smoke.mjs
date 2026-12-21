@@ -26,13 +26,25 @@ let browser;try{
  await page.locator('#issue-btn').click();await page.locator('#code-box').waitFor({state:'visible'});
  const displayed=await page.locator('#code').innerText();assert.match(displayed,/^QHP-/);
  await page.locator('#pilots tr').filter({hasText:'QA-pilot'}).waitFor();
+ assert.equal(await page.locator('#issue input[name=budget]').getAttribute('max'),'10');
+ assert.match(await page.locator('#hint-budget').innerText(),/1–10 ₽/);
+ assert.match(await page.locator('#hint-duration').innerText(),/1–1440 мин/);
+ assert.match(await page.locator('#hint-audio').innerText(),/0–600 сек/);
+ page.on('dialog',d=>d.accept());
+ await page.locator('#unlimited').check();
+ assert.equal(await page.locator('#limited-fields').isVisible(),false);
+ await page.locator('#issue input[name=label]').fill('QA-admin-unlimited');
+ await page.locator('#issue-btn').click();
+ const adminRow=page.locator('#pilots tr').filter({hasText:'QA-admin-unlimited'});
+ await adminRow.waitFor();assert.match(await adminRow.innerText(),/Без срока/);assert.match(await adminRow.innerText(),/Безлимит/);
+ assert.equal(await adminRow.getByRole('button',{name:'Лимиты'}).count(),0);
+ await page.locator('#unlimited').uncheck();
  // Never store the valid fixture code in the artifact screenshot.
  await page.locator('#logout').click();await page.locator('#token').fill(token);await page.locator('#login').click();
  await page.locator('#pilots tr').filter({hasText:'QA-pilot'}).waitFor();
  mkdirSync('admin-smoke-output',{recursive:true});
  await page.screenshot({path:'admin-smoke-output/admin-desktop.png',fullPage:true});
- page.on('dialog',d=>d.accept());
- await page.getByRole('button',{name:'Отозвать',exact:true}).click();
+ await page.locator('#pilots tr').filter({hasText:'QA-pilot'}).getByRole('button',{name:'Отозвать',exact:true}).click();
  await page.locator('#pilots tr').filter({hasText:'Отозван'}).waitFor();
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.screenshot({path:'admin-smoke-output/admin-mobile.png',fullPage:true});

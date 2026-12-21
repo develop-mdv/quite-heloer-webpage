@@ -223,7 +223,11 @@ export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
      const body=await jsonBody(req,4*1024*1024);
      await pilot.chat(t,body,controller.signal,async response=>{
       const contentType=(response.headers.get('content-type')??'').includes('text/event-stream')?'text/event-stream; charset=utf-8':'application/json; charset=utf-8';
-      res.writeHead(200,{'Content-Type':contentType,'Cache-Control':'no-store','X-Accel-Buffering':'no'});
+      res.writeHead(200,{'Content-Type':contentType,'Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'});
+      if(contentType.startsWith('text/event-stream')){
+       res.socket?.setNoDelay(true);
+       res.flushHeaders();
+      }
       if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
      });
      return;

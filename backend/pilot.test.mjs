@@ -65,20 +65,38 @@ test('atomic reserve: global budget denies the second concurrent dispatch and fa
 });
 test('real adapter integration: fallback SSE, reported cost and one quota debit',async t=>{
  const {createProviderGateway}=await import('./providers.mjs');
- let called=[];
+ let called=[],release;
  const gateway=createProviderGateway({alltokensKey:'fixtureA',polzaKey:'fixtureB',primaryProvider:'polza',embeddingProvider:'alltokens'}, {fetchImpl:async url=>{
   called.push(url);
   if(url.includes('polza.ai'))return new Response('private upstream error',{status:503});
-  const chunks=[{choices:[{index:0,delta:{content:'synthetic'},finish_reason:null}]},{choices:[{index:0,delta:{},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:10,total_tokens:110,cost:.1}}];
-  return new Response(chunks.map(x=>'data: '+JSON.stringify(x)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+  const encoder=new TextEncoder();
+  const frame=x=>encoder.encode('data: '+JSON.stringify(x)+'\n\n');
+  const stream=new ReadableStream({start(controller){
+   controller.enqueue(frame({choices:[{index:0,delta:{content:'synthetic first'},finish_reason:null}]}));
+   release=()=>{controller.enqueue(frame({choices:[{index:0,delta:{content:'second'},finish_reason:null}]}));
+    controller.enqueue(frame({choices:[{index:0,delta:{},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:10,total_tokens:110,cost:.1}}));
+    controller.enqueue(encoder.encode('data: [DONE]\n\n'));controller.close();release=null;};
+  }});
+  return new Response(stream,{headers:{'Content-Type':'text/event-stream'}});
  }});
  const app=createApp(config,{gateway});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(()=>app.close());
  const base='http://127.0.0.1:'+app.server.address().port+'/api/v1';
  const p=(path,b,h=auth)=>fetch(base+path,{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify(b)});
  const grant=await (await p('/admin/pilots',{label:'QA',durationMinutes:30,requests:3,audioSeconds:0,budgetKop:1000})).json();
  const act=await (await p('/activate',{code:grant.accessCode},{})).json(),h={Authorization:'Bearer '+act.token};
- const result=await p('/chat/completions',{model:'quiet-helper-chat',messages:[{role:'user',content:'synthetic'}],stream:true,max_tokens:64},h);
- assert.equal(result.status,200);assert.match(await result.text(),/synthetic/);assert.equal(called.length,2);
+ const result=await fetch(base+'/chat/completions',{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify({model:'quiet-helper-chat',messages:[{role:'user',content:'synthetic'}],stream:true,max_tokens:64}),signal:AbortSignal.timeout(5000)});
+ assert.equal(result.status,200);assert.equal(result.headers.get('x-accel-buffering'),'no');
+ assert.match(result.headers.get('cache-control'),/no-transform/);
+ const reader=result.body.getReader(),decoder=new TextDecoder();
+ try{
+  // The upstream cannot finish until the client sees the first text.
+  let partial='';while(!partial.includes('\n\n')){const first=await reader.read();assert.equal(first.done,false);partial+=decoder.decode(first.value,{stream:true});}
+  assert.match(partial,/synthetic first/);assert.doesNotMatch(partial,/second|\[DONE\]/);
+  assert.equal(typeof release,'function');release();
+  let remainder='';for(;;){const {value,done}=await reader.read();if(done)break;remainder+=decoder.decode(value,{stream:true});}
+  assert.match(remainder,/second/);assert.match(remainder,/\[DONE\]/);
+ }finally{if(release)release();await reader.cancel().catch(()=>{});reader.releaseLock();}
+ assert.equal(called.length,2);
  let data;for(let i=0;i<20;i++){data=await (await fetch(base+'/admin/summary',{headers:auth})).json();if(data.usage[0]?.state==='succeeded')break;await new Promise(r=>setTimeout(r,5));}
  assert.equal(data.pilots[0].requests_remaining,2);assert.equal(data.usage[0].provider,'alltokens');assert.equal(data.usage[0].reported_rub,.1);assert.equal(data.usage[0].attempts.length,2);
  assert.match(data.usage[0].basis,/fallback_reserve/);

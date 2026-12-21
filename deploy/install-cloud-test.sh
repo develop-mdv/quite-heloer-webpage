@@ -24,7 +24,13 @@ install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" /opt/quie
 if [[ ! -e /etc/quiet-helper-cloud-test/config.json ]]; then
   umask 077
   python3 - <<'PY'
-import os, json, getpass, base64, secrets, tempfile
+import os, json, getpass, secrets, tempfile, sys
+# Python source is supplied on stdin via heredoc, so interactive input must
+# explicitly come from the operator's terminal instead.
+try:
+    sys.stdin = open('/dev/tty', 'r')
+except OSError:
+    raise SystemExit('Запустите установщик в интерактивном SSH-терминале.')
 p='/etc/quiet-helper-cloud-test/config.json'
 merchant=input('Robokassa MerchantLogin (идентификатор магазина): ').strip()
 p1=getpass.getpass('ТЕСТОВЫЙ пароль №1: ')

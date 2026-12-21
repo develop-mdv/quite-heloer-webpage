@@ -11,7 +11,7 @@ import os, json, getpass, tempfile, sys, grp
 action=sys.argv[1]
 p='/etc/quiet-helper-cloud-test/providers.json'
 try:
-    sys.stdin=open('/dev/tty','r')
+    sys.stdin=open('/dev/tty','r',encoding='utf-8',errors='replace')
 except OSError:
     raise SystemExit('Запустите в интерактивном терминале.')
 if action=='configure':
@@ -38,7 +38,10 @@ else:
     with open(p) as f: cfg=json.load(f)
     if action=='enable':
         print('Только ручные пилотные коды смогут расходовать AI-баланс: максимум 10 ₽ на код и 20 ₽ учтённого бюджета за 24 часа. Это резервная оценка, а не банковская гарантия; выставьте лимиты ключей у провайдеров.')
-        if input('Включить ограниченный реальный пилот? Введите ENABLE: ').strip()!='ENABLE':
+        confirm=input('Включить ограниченный реальный пилот? Введите ENABLE: ').strip()
+        if '\uFFFD' in confirm:
+            raise SystemExit('Терминал передал некорректный UTF-8. Повторите команду и введите ENABLE в английской раскладке; ничего не включено.')
+        if confirm!='ENABLE':
             raise SystemExit('Отменено; ничего не включено.')
         cfg['pilotEnabled']=True
     else: cfg['pilotEnabled']=False

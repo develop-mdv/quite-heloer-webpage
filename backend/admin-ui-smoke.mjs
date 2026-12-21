@@ -12,8 +12,12 @@ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
 let browser;try{
  browser=await chromium.launch({executablePath:process.env.QH_CHROME??'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:'+app.server.address().port+'/api/v1/admin/');
+ await page.locator('#copy-command').click();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'sudo qh-cloud-test admin-token');
+ assert.match(await page.locator('#command-status').innerText(),/Команда скопирована/);
  await page.locator('#token').fill(token);await page.locator('#login').click();
  await page.locator('#dash').waitFor({state:'visible'});
  assert.match(await page.locator('#enabled').innerText(),/Включён/);

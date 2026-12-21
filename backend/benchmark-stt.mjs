@@ -140,7 +140,7 @@ async function run(){
    // Don't keep paying for a route with a definitive incompatibility/auth failure.
    if([400,401,403,404,415,422].includes(status))disabled.add(route.id);
   }
-  accounted+=row.accountedRub;console.log(JSON.stringify(row));
+  rows.push(row);accounted+=row.accountedRub;console.log(JSON.stringify(row));
  }
  console.log('=== SUMMARY (small synthetic dataset; p90 indicative only) ===');
  for(const s of summarize(rows))console.log(JSON.stringify(s));

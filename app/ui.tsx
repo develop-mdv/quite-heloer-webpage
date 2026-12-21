@@ -137,7 +137,7 @@ export function Footer(){
  const b=config.base;
  return <footer className="footer"><div className="shell footer-layout"><div><a className="brand" href={b+'/'}><img src={img('quiet-icon.png')} alt="" width="28" height="28"/><span>Quiet Helper</span></a><p>AI-помощник для подготовки<br/>к собеседованиям на Windows.</p></div>
   <div><b>Продукт</b><a href={b+'/download/'}>Скачать</a><TrackedLink href={b+'/docs/'} event="docs_click">Документация</TrackedLink><a href={b+'/questions/'}>Вопросы для тренировки</a><a href={b+'/blog/'}>Блог</a></div>
-  <div><b>Обратная связь</b><TrackedLink href={config.product} event="github_click">GitHub</TrackedLink><TrackedLink href={config.feedback} event="feedback_click">Написать через GitHub Issues</TrackedLink>{config.contact&&<a href={config.contact}>Контакты</a>}{config.socials.map(s=><a href={s.url} key={s.url}>{s.label}</a>)}</div>
-  <div><b>Информация</b><a href={b+'/privacy/'}>Конфиденциальность</a><a href={b+'/terms/'}>Условия использования</a><Analytics/></div>
- </div></footer>;
+  <div><b>Обратная связь</b><TrackedLink href={config.product} event="github_click">GitHub</TrackedLink><TrackedLink href={config.feedback} event="feedback_click">Написать через GitHub Issues</TrackedLink><a href={'mailto:'+config.seller.email}>{config.seller.email}</a><a href={'tel:'+config.seller.phoneHref}>{config.seller.phone}</a>{config.socials.map(s=><a href={s.url} key={s.url}>{s.label}</a>)}</div>
+  <div><b>Информация</b><a href={b+'/privacy/'}>Конфиденциальность</a><a href={b+'/terms/'}>Условия использования</a><a href={b+'/offer/'}>Публичная оферта и возврат</a><Analytics/></div>
+ </div><div className="shell footer-seller"><b>Исполнитель: {config.seller.status}</b><span>{config.seller.name} · ИНН {config.seller.inn} · {config.seller.city}</span></div></footer>;
 }

@@ -236,3 +236,6 @@ html:has(.shot-lightbox[open]) { overflow: hidden }
  .shot-lightbox[open] .shot-lightbox-card { animation: shot-enter .17s ease-out both }
  @keyframes shot-enter { from { opacity: .65; transform: scale(.97) } to { opacity: 1; transform: scale(1) } }
 }
+
+.footer-seller { display:flex; flex-wrap:wrap; gap:4px 12px; border-top:1px solid var(--line); margin-top:20px; padding-top:14px; color:var(--muted); font-size:.8rem; line-height:1.55; overflow-wrap:anywhere; }
+.footer-seller b { color:var(--ink); }

@@ -20,7 +20,7 @@ if ! id qh-cloud-test >/dev/null 2>&1; then useradd --system --no-create-home --
 install -d -o root -g root -m 755 /opt/quiet-helper-cloud-test
 install -d -o root -g qh-cloud-test -m 750 /etc/quiet-helper-cloud-test
 install -d -o qh-cloud-test -g qh-cloud-test -m 700 /var/lib/quiet-helper-cloud-test
-install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" "$repo/backend/pilot.mjs" "$repo/backend/admin-page.mjs" "$repo/backend/providers.mjs" "$repo/backend/probe-providers.mjs" /opt/quiet-helper-cloud-test/
+install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" "$repo/backend/pilot.mjs" "$repo/backend/admin-page.mjs" "$repo/backend/checkout-page.mjs" "$repo/backend/providers.mjs" "$repo/backend/probe-providers.mjs" /opt/quiet-helper-cloud-test/
 if [[ ! -e /etc/quiet-helper-cloud-test/config.json ]]; then
   umask 077
   python3 - <<'PY'

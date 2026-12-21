@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createPilotController,PilotError} from './pilot.mjs';
+import {checkoutPage} from './checkout-page.mjs';
 import {adminPage} from './admin-page.mjs';
 
 // Payment sandbox: no live sales. Only separately issued manual pilot grants
@@ -84,6 +85,9 @@ export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
  id INTEGER PRIMARY KEY,plan TEXT NOT NULL,amount_kop INTEGER NOT NULL,
  mode TEXT NOT NULL CHECK(mode='test'),nonce TEXT NOT NULL,created_at INTEGER NOT NULL,paid_at INTEGER,
  duration_ms INTEGER NOT NULL,request_cap INTEGER NOT NULL,audio_cap INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS buyer_checkout (
+ order_id INTEGER PRIMARY KEY REFERENCES orders(id),
+ secret_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS grants (
  order_id INTEGER PRIMARY KEY REFERENCES orders(id),code_hash TEXT NOT NULL UNIQUE,
  token_hash TEXT UNIQUE,activated_at INTEGER,expires_at INTEGER,revoked_at INTEGER,
@@ -118,16 +122,31 @@ export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
    if(n.changes!==1)fail(402,'Лимит тестового доступа исчерпан');return getGrant(g.order_id);
   });
  }
- function createOrder(plan){
+ function buyerOnly(req){
+  if(config.buyerCheckoutEnabled!==true)fail(404,'Не найдено');
+  localOnly(req);
+  const host=req.headers.host??'';
+  if(!/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(host)||
+     (req.headers.origin&&req.headers.origin!=='http://'+host))fail(404,'Не найдено');
+ }
+ function paymentLink(id,amount){
+   const url=new URL('https://auth.robokassa.ru/Merchant/Index.aspx');
+   url.search=new URLSearchParams({MerchantLogin:config.merchantLogin,OutSum:amount,InvId:String(id),Description:'Quiet Helper Cloud: тест доступа',IsTest:'1',
+    SignatureValue:signed(config,[config.merchantLogin,amount,String(id),config.testPassword1])}).toString();
+   return url.toString();
+ }
+ function createOrder(plan,buyer=false){
   if(typeof plan!=='string'||!Object.hasOwn(plans,plan))fail(400,'Неизвестный тариф');
   const p=plans[plan];
   return tx(()=>{let id;do{id=randomInt(1000000000,2000000000)}while(getOrder(id));
    db.prepare("INSERT INTO orders(id,plan,amount_kop,mode,nonce,created_at,duration_ms,request_cap,audio_cap) VALUES (?,?,?,'test',?,?,?,?,?)").run(id,plan,p.rubles*100,randomBytes(16).toString('hex'),now(),p.durationMs,p.requests,p.audioSeconds);
    const amount=p.rubles.toFixed(2);
-   const url=new URL('https://auth.robokassa.ru/Merchant/Index.aspx');
-   url.search=new URLSearchParams({MerchantLogin:config.merchantLogin,OutSum:amount,InvId:String(id),Description:'Quiet Helper Cloud: тест доступа',IsTest:'1',
-    SignatureValue:signed(config,[config.merchantLogin,amount,String(id),config.testPassword1])}).toString();
-   return {id,plan,amount,mode:'test',paymentUrl:url.toString()};
+   const result={id,plan,amount,mode:'test',paymentUrl:paymentLink(id,amount)};
+   if(!buyer)return result;
+   const secret=randomBytes(32).toString('base64url');
+   const expiresAt=now()+24*HOUR;
+   db.prepare('INSERT INTO buyer_checkout(order_id,secret_hash,expires_at) VALUES (?,?,?)').run(id,hash(secret),expiresAt);
+   return {...result,secret,expiresAt};
   });
  }
  function confirm(params){
@@ -204,6 +223,30 @@ export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
    }
    if((path==='/robokassa/return'||path==='/robokassa/fail')&&['GET','POST'].includes(req.method)){
     return plain(res,200,path.endsWith('/fail')?'Тестовая оплата не завершена. Доступ не выдан.':'Вы вернулись с платёжной страницы. Доступ выдаётся только после проверенного ResultURL. Вернитесь к оператору.');
+   }
+   if(path==='/test/checkout'||path.startsWith('/test/checkout/')){
+    buyerOnly(req);
+    if(req.method==='GET'&&path==='/test/checkout'){
+     const nonce=randomBytes(16).toString('base64');
+     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});
+     return res.end(checkoutPage(nonce));
+    }
+    if(req.method==='POST'&&path==='/test/checkout/invitations'){
+     admin(req);const body=await jsonBody(req,2048);
+     return json(res,201,createOrder(body?.plan,true));
+    }
+    if(req.method==='POST'&&path==='/test/checkout/status'){
+     const body=await jsonBody(req,2048);
+     const id=body?.id,secret=bearer(req);
+     const invitation=Number.isSafeInteger(id)&&id>=1000000000&&id<2000000000?db.prepare('SELECT * FROM buyer_checkout WHERE order_id=?').get(id):null;
+     const valid=equal(hash(secret),invitation?.secret_hash??'0'.repeat(64));
+     if(!invitation||!valid||invitation.expires_at<=now())fail(404,'Приглашение недействительно или истекло');
+     const o=getOrder(id),g=getGrant(id),amount=(o.amount_kop/100).toFixed(2);
+     if(o.paid_at===null)return json(res,200,{status:'pending',amount,paymentUrl:paymentLink(id,amount)});
+     if(!g||g.revoked_at!==null||(g.expires_at!==null&&g.expires_at<=now()))return json(res,200,{status:'unavailable'});
+     return json(res,200,{status:'paid',amount,accessCode:accessCode(o)});
+    }
+    fail(404,'Не найдено');
    }
    if(req.method==='POST'&&path==='/test/orders'){admin(req);const body=await jsonBody(req,16384);return json(res,201,createOrder(body?.plan));}
    const orderMatch=/^\/test\/orders\/(\d{10})(?:\/(revoke))?$/.exec(path);

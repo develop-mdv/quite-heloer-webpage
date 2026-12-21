@@ -136,3 +136,7 @@ sudo bash deploy/configure-cloud-pilot.sh enable
 ### Independent answer and speech routes
 
 After the synthetic benchmark use `sudo bash deploy/configure-cloud-pilot.sh routes alltokens polza` to set answer primary AllTokens and speech primary Polza, keeping the embedding provider and index revision unchanged. Each falls back once to the other gateway on the existing allowlisted HTTP/connection-establishment failures; no retry after acceptance or ambiguous timeout. Both use Helium minimal reasoning. The managed speech endpoint discards digitally silent PCM (absolute sample peak ≤4) without quota or provider spend. This is not a full acoustic VAD or a guarantee against hallucinations on non-silent noise.
+
+### Безлимитный операторский код
+
+В закрытой админке выберите «Безлимитный админский код» и подтвердите создание. Такой QHP-код без срока действия и индивидуального объёма LLM, аудио или внутреннего бюджета. Это **не** бесплатная публичная подписка и не отключение финансовых ограничителей: все вызовы по-прежнему резервируются, учитываются в общем скользящем 24-часовом лимите, ограничениях провайдеров и журнале расходов. При необходимости код можно отозвать. Ключ держите в секрете. Старые версии Windows-клиента принимают совместимое значение expiresAt до 9999 года; в БД срок безлимитного кода остаётся NULL. Миграция добавляет флаг к существующим строкам, не пересоздаёт и не изменяет старые доступы.

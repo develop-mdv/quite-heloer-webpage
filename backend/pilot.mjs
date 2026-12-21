@@ -9,6 +9,10 @@ const rates={chat:{input:400,output:2000},speech:{input:400,output:2000},embeddi
 const price=(kind,input,output)=>Math.max(1,Math.ceil((input*rates[kind].input+output*rates[kind].output)/10000));
 const bytes=s=>Buffer.byteLength(s,'utf8');
 const maxOutput=768;
+const issueRanges=Object.freeze({labelMax:60,durationMin:1,durationMax:1440,requestsMin:1,requestsMax:100,audioMin:0,audioMax:600,budgetMinKop:100});
+// Older desktop clients require a future expiresAt to accept active grants.
+// Stored indefinite grants have NULL expiry; this is only a wire compatibility value.
+const legacyUnlimitedExpiry='9999-12-31T23:59:59.000Z';
 const cleanLabel=s=>typeof s==='string'&&s.trim().length>0&&s.trim().length<=60&&/^[\p{L}\p{N} _.-]+$/u.test(s.trim())?s.trim():null;
 function validateChat(body){
  if(body?.model!==aliases.chat||!Array.isArray(body.messages)||!body.messages.length||body.messages.length>48)fail(400,'Слишком большой или недопустимый контекст');
@@ -50,7 +54,8 @@ export function createPilotController({db,config,now,tx,gateway}){
  token_hash TEXT UNIQUE,created_at INTEGER NOT NULL,duration_ms INTEGER NOT NULL,
  activated_at INTEGER,expires_at INTEGER,revoked_at INTEGER,
  requests_remaining INTEGER NOT NULL,audio_seconds_remaining INTEGER NOT NULL,
- budget_kop INTEGER NOT NULL,budget_remaining_kop INTEGER NOT NULL);
+ budget_kop INTEGER NOT NULL,budget_remaining_kop INTEGER NOT NULL,
+ unlimited INTEGER NOT NULL DEFAULT 0 CHECK(unlimited IN (0,1)));
  CREATE TABLE IF NOT EXISTS pilot_usage(
  id TEXT PRIMARY KEY,grant_id TEXT NOT NULL REFERENCES pilot_grants(id),
  kind TEXT NOT NULL,started_at INTEGER NOT NULL,finished_at INTEGER,
@@ -62,32 +67,47 @@ export function createPilotController({db,config,now,tx,gateway}){
  id INTEGER PRIMARY KEY AUTOINCREMENT,grant_id TEXT NOT NULL,action TEXT NOT NULL,
  at INTEGER NOT NULL,details TEXT NOT NULL);
  `);
+ // In-place additive migration preserves existing grants, tokens and usage.
+ if(!db.prepare('PRAGMA table_info(pilot_grants)').all().some(c=>c.name==='unlimited'))
+  db.exec('ALTER TABLE pilot_grants ADD COLUMN unlimited INTEGER NOT NULL DEFAULT 0 CHECK(unlimited IN (0,1))');
  const enabled=()=>!!gateway&&config.pilotEnabled===true;
  const maxGrant=()=>config.pilotMaxGrantKop??1000;
  const dailyCap=()=>config.pilotDailyBudgetKop??2000;
  const row=id=>db.prepare('SELECT * FROM pilot_grants WHERE id=?').get(id);
  const code=g=>'QHP-'+hmac(config.accessSecret,'pilot-code:'+g.id+':'+g.nonce);
  const token=g=>'qhp_'+hmac(config.accessSecret,'pilot-token:'+g.id+':'+g.nonce);
- const active=g=>g?.activated_at!==null&&g?.expires_at>now()&&g?.revoked_at===null;
+ const active=g=>!!g&&g.activated_at!==null&&(g.unlimited===1||g.expires_at>now())&&g.revoked_at===null;
  const dailyUsed=()=>db.prepare('SELECT COALESCE(SUM(charged_kop),0) AS n FROM pilot_usage WHERE started_at>=?').get(now()-86400000).n;
- const details=g=>({active:!!(enabled()&&active(g)),expiresAt:g?.expires_at==null?null:new Date(g.expires_at).toISOString(),
- limits:{requestsRemaining:g?.requests_remaining??0,audioSecondsRemaining:g?.audio_seconds_remaining??0},embeddingIndexVersion:gateway?.embeddingIndexVersion??'pilot-disabled'});
+ const details=g=>({active:!!(enabled()&&active(g)),expiresAt:g?.unlimited===1&&g.activated_at!==null?legacyUnlimitedExpiry:g?.expires_at==null?null:new Date(g.expires_at).toISOString(),
+ unlimited:g?.unlimited===1,limits:g?.unlimited===1?{}:{requestsRemaining:g?.requests_remaining??0,audioSecondsRemaining:g?.audio_seconds_remaining??0},embeddingIndexVersion:gateway?.embeddingIndexVersion??'pilot-disabled'});
  const audit=(id,action,info)=>db.prepare('INSERT INTO pilot_admin_audit(grant_id,action,at,details) VALUES(?,?,?,?)').run(id,action,now(),JSON.stringify(info));
  function create(body){
   if(!enabled())fail(409,'Реальный пилот выключен. Сначала настройте провайдеров.');
-  const label=cleanLabel(body?.label),duration=body?.durationMinutes,requests=body?.requests,audio=body?.audioSeconds,budget=body?.budgetKop;
-  if(!label||!safeInteger(duration,1,1440)||!safeInteger(requests,1,100)||!safeInteger(audio,0,600)||!safeInteger(budget,100,maxGrant()))fail(400,'Проверьте название, срок, запросы, секунды и бюджет (в копейках)');
+  const label=cleanLabel(body?.label);
+  if(!label)fail(400,'Метка: от 1 до 60 символов (буквы, цифры, пробел, точка, дефис или подчёркивание).');
+  if(body?.unlimited!==undefined&&typeof body.unlimited!=='boolean')fail(400,'Некорректный режим доступа.');
+  const unlimited=body?.unlimited===true;
+  let duration=0,requests=0,audio=0,budget=0;
+  if(unlimited){
+   if(['durationMinutes','requests','audioSeconds','budgetKop'].some(k=>body[k]!==undefined))fail(400,'Безлимитный код не должен содержать индивидуальных лимитов.');
+  }else{
+   ({durationMinutes:duration,requests,audioSeconds:audio,budgetKop:budget}=body??{});
+   if(!safeInteger(duration,issueRanges.durationMin,issueRanges.durationMax))fail(400,'Срок: от 1 до 1440 минут.');
+   if(!safeInteger(requests,issueRanges.requestsMin,issueRanges.requestsMax))fail(400,'LLM-запросы: от 1 до 100.');
+   if(!safeInteger(audio,issueRanges.audioMin,issueRanges.audioMax))fail(400,'Аудио: от 0 до 600 секунд.');
+   if(!safeInteger(budget,issueRanges.budgetMinKop,maxGrant()))fail(400,'Бюджет: от 1 до '+(maxGrant()/100).toFixed(2)+' ₽.');
+  }
   return tx(()=>{const id=randomBytes(12).toString('hex'),nonce=randomBytes(16).toString('hex'),g={id,nonce};
-   db.prepare('INSERT INTO pilot_grants(id,label,nonce,code_hash,created_at,duration_ms,requests_remaining,audio_seconds_remaining,budget_kop,budget_remaining_kop) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,label,nonce,hash(code(g)),now(),duration*60000,requests,audio,budget,budget);
-   audit(id,'issue',{duration,requests,audio,budget});
-   return {id,accessCode:code(g),budgetKop:budget,testOnly:true};
+   db.prepare('INSERT INTO pilot_grants(id,label,nonce,code_hash,created_at,duration_ms,requests_remaining,audio_seconds_remaining,budget_kop,budget_remaining_kop,unlimited) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,label,nonce,hash(code(g)),now(),duration*60000,requests,audio,budget,budget,unlimited?1:0);
+   audit(id,'issue',{unlimited,...(!unlimited?{duration,requests,audio,budget}:{})});
+   return {id,accessCode:code(g),budgetKop:unlimited?null:budget,unlimited,testOnly:true};
   });
  }
  function activate(value){
   if(!enabled())fail(503,'Реальный пилот выключен');
   if(typeof value!=='string'||!/^QHP-[A-Za-z0-9_-]{43}$/.test(value.trim()))fail(400,'Некорректный код пилота');
   return tx(()=>{const g=db.prepare('SELECT * FROM pilot_grants WHERE code_hash=?').get(hash(value.trim()));if(!g||g.revoked_at!==null)fail(401,'Код отозван или не найден');
-   const t=token(g);if(g.activated_at===null){const at=now();db.prepare('UPDATE pilot_grants SET activated_at=?,expires_at=?,token_hash=? WHERE id=? AND activated_at IS NULL').run(at,at+g.duration_ms,hash(t),g.id);}
+   const t=token(g);if(g.activated_at===null){const at=now();db.prepare('UPDATE pilot_grants SET activated_at=?,expires_at=?,token_hash=? WHERE id=? AND activated_at IS NULL').run(at,g.unlimited===1?null:at+g.duration_ms,hash(t),g.id);}
    const cur=row(g.id);if(!active(cur))fail(402,'Срок доступа истёк');return {token:t,...details(cur)};
   });
  }
@@ -100,11 +120,11 @@ export function createPilotController({db,config,now,tx,gateway}){
    const one=price(kind,quote.inputBound,quote.outputBound),total=one*(kind==='embedding'?1:2);
    if(dailyUsed()+total>dailyCap())fail(402,'Дневной бюджет пилота исчерпан; обратитесь к администратору.');
    const requestCost=kind==='chat'?1:0;
-   const n=db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining-?,audio_seconds_remaining=audio_seconds_remaining-?,budget_remaining_kop=budget_remaining_kop-? WHERE id=? AND revoked_at IS NULL AND expires_at>? AND requests_remaining>=? AND audio_seconds_remaining>=? AND budget_remaining_kop>=?').run(requestCost,audio,total,g.id,now(),requestCost,audio,total);
-   if(n.changes!==1)fail(402,'Лимит запросов, аудио или внутренний бюджет исчерпан.');
+   if(g.unlimited!==1){const n=db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining-?,audio_seconds_remaining=audio_seconds_remaining-?,budget_remaining_kop=budget_remaining_kop-? WHERE id=? AND revoked_at IS NULL AND expires_at>? AND requests_remaining>=? AND audio_seconds_remaining>=? AND budget_remaining_kop>=?').run(requestCost,audio,total,g.id,now(),requestCost,audio,total);
+   if(n.changes!==1)fail(402,'Лимит запросов, аудио или внутренний бюджет исчерпан.');}
    const id=randomBytes(12).toString('hex');
    db.prepare("INSERT INTO pilot_usage(id,grant_id,kind,started_at,state,reserved_kop,charged_kop,basis,audio_seconds) VALUES(?,?,?,?,'pending',?,?,'reserve',?)").run(id,g.id,kind,now(),total,total,audio);
-   return {id,grantId:g.id,total,one,kind,audio,requestCost};
+   return {id,grantId:g.id,total,one,kind,audio,requestCost,unlimited:g.unlimited===1};
   });
  }
  function settle(r,out,{accepted=false,success=false,usage=null}={}){
@@ -121,7 +141,7 @@ export function createPilotController({db,config,now,tx,gateway}){
    // Unsuccessful calls with no accepted upstream response restore user quota,
    // but not uncertain provider spend. No double quota charge for fallback.
    const refundQuota=(!success&&!accepted)?1:0;
-   db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining+?,audio_seconds_remaining=audio_seconds_remaining+?,budget_remaining_kop=MAX(0,budget_remaining_kop+?) WHERE id=?').run(refundQuota*r.requestCost,refundQuota*r.audio,r.total-charge,r.grantId);
+   if(!r.unlimited)db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining+?,audio_seconds_remaining=audio_seconds_remaining+?,budget_remaining_kop=MAX(0,budget_remaining_kop+?) WHERE id=?').run(refundQuota*r.requestCost,refundQuota*r.audio,r.total-charge,r.grantId);
   });
  }
  async function chat(t,raw,signal,send){
@@ -141,7 +161,7 @@ export function createPilotController({db,config,now,tx,gateway}){
   catch(e){settle(r,e);throw e;}
  }
  function pilots(){
-  return db.prepare('SELECT id,label,created_at,duration_ms,activated_at,expires_at,revoked_at,requests_remaining,audio_seconds_remaining,budget_kop,budget_remaining_kop FROM pilot_grants ORDER BY created_at DESC LIMIT 200').all();
+  return db.prepare('SELECT id,label,created_at,duration_ms,activated_at,expires_at,revoked_at,requests_remaining,audio_seconds_remaining,budget_kop,budget_remaining_kop,unlimited FROM pilot_grants ORDER BY created_at DESC LIMIT 200').all();
  }
  function revoke(id){return tx(()=>{if(!row(id))fail(404,'Доступ не найден');db.prepare('UPDATE pilot_grants SET revoked_at=COALESCE(revoked_at,?) WHERE id=?').run(now(),id);audit(id,'revoke',{});return {revoked:true};});}
  function reveal(id){const g=row(id);if(!g||g.revoked_at!==null)fail(404,'Доступ не найден или отозван');audit(id,'reveal_code',{});return {accessCode:code(g)};}
@@ -149,12 +169,13 @@ export function createPilotController({db,config,now,tx,gateway}){
   const orders=db.prepare('SELECT o.id,o.plan,o.amount_kop,o.paid_at,o.created_at,g.activated_at,g.expires_at,g.revoked_at,g.requests_remaining,g.audio_seconds_remaining FROM orders o LEFT JOIN grants g ON o.id=g.order_id ORDER BY o.created_at DESC LIMIT 200').all();
   const usage=db.prepare('SELECT id,grant_id,kind,started_at,finished_at,state,provider,model,attempts,reserved_kop,charged_kop,basis,prompt_tokens,completion_tokens,reported_rub,audio_seconds FROM pilot_usage ORDER BY started_at DESC LIMIT 200').all().map(r=>({...r,attempts:r.attempts?JSON.parse(r.attempts):[]}));
   const totals=db.prepare('SELECT COUNT(*) AS calls,COALESCE(SUM(charged_kop),0) AS chargedKop,COALESCE(SUM(reported_rub),0) AS reportedRub FROM pilot_usage').get();
-  return {mode:'test',pilotEnabled:enabled(),primaryProvider:config.primaryProvider??null,speechPrimaryProvider:config.speechPrimaryProvider??config.primaryProvider??null,embeddingProvider:config.embeddingProvider??null,embeddingIndexVersion:gateway?.embeddingIndexVersion??null,maxGrantKop:maxGrant(),dailyCapKop:dailyCap(),dailyUsedKop:dailyUsed(),totals,orders,pilots:pilots(),usage};
+  return {mode:'test',pilotEnabled:enabled(),primaryProvider:config.primaryProvider??null,speechPrimaryProvider:config.speechPrimaryProvider??config.primaryProvider??null,embeddingProvider:config.embeddingProvider??null,embeddingIndexVersion:gateway?.embeddingIndexVersion??null,maxGrantKop:maxGrant(),issueRanges:{...issueRanges,budgetMaxKop:maxGrant()},dailyCapKop:dailyCap(),dailyUsedKop:dailyUsed(),totals,orders,pilots:pilots(),usage};
  }
  function adjust(id,body){
   const reason=cleanLabel(body?.reason),requests=body?.requests,audio=body?.audioSeconds,budget=body?.budgetRemainingKop;
   if(!reason||!safeInteger(requests,0,100)||!safeInteger(audio,0,600)||!safeInteger(budget,0,maxGrant()))fail(400,'Проверьте остатки и причину изменения');
   return tx(()=>{const g=row(id);if(!g||g.revoked_at!==null)fail(404,'Доступ не найден или отозван');
+   if(g.unlimited===1)fail(409,'Безлимитный код не имеет индивидуальных лимитов. При необходимости отзовите его.');
    if(db.prepare("SELECT 1 FROM pilot_usage WHERE grant_id=? AND state='pending' LIMIT 1").get(id))fail(409,'Дождитесь окончания запросов');
    const newTotal=g.budget_kop-g.budget_remaining_kop+budget;
    if(newTotal>maxGrant())fail(400,'Новый суммарный бюджет превышает максимум пилота');

@@ -106,3 +106,48 @@ test('real adapter integration: fallback SSE, reported cost and one quota debit'
  assert.equal(data.pilots[0].requests_remaining,2);assert.equal(data.usage[0].provider,'alltokens');assert.equal(data.usage[0].reported_rub,.1);assert.equal(data.usage[0].attempts.length,2);
  assert.match(data.usage[0].basis,/fallback_reserve/);
 });
+test('unlimited operator grant has no individual expiry or quota but retains global budget, audit and revocation',async t=>{
+ let time=Date.now(),calls=0;
+ const attempt={provider:'alltokens',status:200,category:'accepted',latencyMs:1};
+ const gateway={embeddingIndexVersion:'pinned',
+ chat:async()=>{calls++;return {provider:'alltokens',model:'fixture',attempts:[attempt],response:Response.json({choices:[{message:{content:'ok'}}]}),usage:Promise.resolve({costRub:.1})}},
+ transcribe:async()=>{calls++;return {provider:'alltokens',model:'fixture',attempts:[attempt],data:{text:'sample'},usage:{costRub:.1}}},
+ embeddings:async()=>{calls++;return {provider:'alltokens',model:'fixture',attempts:[attempt],data:{data:[{embedding:[1]}]},usage:{costRub:.1}}}};
+ const app=createApp(config,{gateway,now:()=>time});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(()=>app.close());
+ const root='http://127.0.0.1:'+app.server.address().port+'/api/v1';
+ const post=(path,b,h=auth)=>fetch(root+path,{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify(b)});
+ const summary=async()=>await (await fetch(root+'/admin/summary',{headers:auth})).json();
+ assert.equal((await post('/admin/pilots',{label:'admin',unlimited:true},{})).status,401);
+ const bad=await post('/admin/pilots',{label:'QA',durationMinutes:600,requests:100,audioSeconds:600,budgetKop:10000});
+ assert.equal(bad.status,400);assert.match((await bad.json()).error.message,/10\.00 ₽/);
+ assert.equal((await post('/admin/pilots',{label:'admin',unlimited:true,budgetKop:100})).status,400);
+ const d=await (await post('/admin/pilots',{label:'Personal admin',unlimited:true})).json();
+ assert.equal(d.unlimited,true);assert.equal(d.budgetKop,null);
+ const a=await (await post('/activate',{code:d.accessCode},{})).json(),headers={Authorization:'Bearer '+a.token};
+ assert.equal(a.active,true);assert.equal(a.unlimited,true);assert.deepEqual(a.limits,{});assert.match(a.expiresAt,/9999/);
+ time+=90*86400000;
+ assert.equal((await (await fetch(root+'/access',{headers})).json()).active,true);
+ const chat={model:'quiet-helper-chat',messages:[{role:'user',content:'synthetic'}],max_tokens:32};
+ assert.equal((await post('/chat/completions',chat,headers)).status,200);
+ assert.equal((await post('/embeddings',{model:'quiet-helper-embedding',input:['sample']},headers)).status,200);
+ const b=Buffer.alloc(32044);b.write('RIFF',0);b.writeUInt32LE(32036,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(32000,40);b.writeInt16LE(1200,44);
+ const f=new FormData();f.append('file',new Blob([b],{type:'audio/wav'}),'sample.wav');f.append('model','quiet-helper-stt');
+ assert.equal((await fetch(root+'/audio/transcriptions',{method:'POST',headers,body:f})).status,200);
+ let data=await summary();const g=data.pilots[0];
+ assert.equal(g.unlimited,1);assert.equal(g.expires_at,null);assert.equal(g.budget_remaining_kop,0);assert.equal(g.requests_remaining,0);assert.equal(g.audio_seconds_remaining,0);
+ assert.equal(calls,3);assert.ok(Math.abs(data.totals.reportedRub-.3)<1e-8);assert.equal(data.dailyUsedKop,30);
+ assert.equal((await post('/admin/pilots/'+d.id+'/adjust',{requests:1,audioSeconds:0,budgetRemainingKop:100,reason:'support'})).status,409);
+ app.db.prepare('UPDATE pilot_usage SET charged_kop=? WHERE grant_id=?').run(config.pilotDailyBudgetKop,d.id);
+ assert.equal((await post('/chat/completions',chat,headers)).status,402);assert.equal(calls,3);
+ assert.equal((await post('/admin/pilots/'+d.id+'/revoke',{})).status,200);
+ assert.equal((await fetch(root+'/access',{headers})).status,401);
+});
+test('existing SQLite schema migrates without removing an existing limited grant',async t=>{
+ const {DatabaseSync}=await import('node:sqlite');const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'qh-migration-'));const path=join(dir,'test.sqlite');const old=new DatabaseSync(path);
+ old.exec(`CREATE TABLE pilot_grants(id TEXT PRIMARY KEY,label TEXT NOT NULL,nonce TEXT NOT NULL,code_hash TEXT NOT NULL UNIQUE,token_hash TEXT UNIQUE,created_at INTEGER NOT NULL,duration_ms INTEGER NOT NULL,activated_at INTEGER,expires_at INTEGER,revoked_at INTEGER,requests_remaining INTEGER NOT NULL,audio_seconds_remaining INTEGER NOT NULL,budget_kop INTEGER NOT NULL,budget_remaining_kop INTEGER NOT NULL)`);
+ old.prepare('INSERT INTO pilot_grants(id,label,nonce,code_hash,created_at,duration_ms,requests_remaining,audio_seconds_remaining,budget_kop,budget_remaining_kop) VALUES(?,?,?,?,?,?,?,?,?,?)').run('old','Existing','nonce','hash',1,60000,3,20,500,450);old.close();
+ const app=createApp({...config,dbPath:path},{gateway:{embeddingIndexVersion:'test'}});t.after(async()=>{await app.close();rmSync(dir,{recursive:true,force:true});});
+ const row=app.db.prepare('SELECT * FROM pilot_grants WHERE id=?').get('old');
+ assert.equal(row.unlimited,0);assert.equal(row.requests_remaining,3);assert.equal(row.budget_remaining_kop,450);
+});

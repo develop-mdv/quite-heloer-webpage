@@ -30,7 +30,11 @@ test('manual pilot only: admin isolation, usage settles once, real gateway does 
  let d=await admin();assert.equal(d.pilots[0].requests_remaining,2);assert.equal(d.pilots[0].budget_remaining_kop,988);assert.equal(d.usage[0].charged_kop,12);assert.equal(d.usage[0].basis,'reported');assert.equal(d.totals.reportedRub,.12);
  assert.ok(!JSON.stringify(d).includes(g.accessCode));assert.ok(!JSON.stringify(d).includes(a.token));
  const emb=await post('/embeddings',{model:'quiet-helper-embedding',input:['test']},headers);assert.equal(emb.status,200);assert.equal((await emb.json()).data.length,1);
- d=await admin();assert.equal(d.pilots[0].requests_remaining,1);assert.equal(d.pilots[0].budget_remaining_kop,987);
+ d=await admin();assert.equal(d.pilots[0].requests_remaining,2);assert.equal(d.pilots[0].budget_remaining_kop,987);
+ const b=Buffer.alloc(32044);b.write('RIFF',0);b.writeUInt32LE(32036,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(32000,40);
+ const form=new FormData();form.append('file',new Blob([b],{type:'audio/wav'}),'sample.wav');form.append('model','quiet-helper-stt');
+ const stt=await req('/audio/transcriptions',{method:'POST',headers,body:form});assert.equal(stt.status,200);assert.equal((await stt.json()).text,'synthetic');
+ d=await admin();assert.equal(d.pilots[0].requests_remaining,2);assert.equal(d.pilots[0].audio_seconds_remaining,59);assert.equal(d.pilots[0].budget_remaining_kop,983);
  assert.equal((await post('/admin/pilots/'+g.id+'/adjust',{requests:4,audioSeconds:30,budgetRemainingKop:900,reason:'support'},auth)).status,200);
  d=await admin();assert.equal(d.pilots[0].requests_remaining,4);assert.equal(d.pilots[0].budget_remaining_kop,900);
  assert.equal((await post('/admin/pilots/'+g.id+'/revoke',{},auth)).status,200);

@@ -99,11 +99,12 @@ export function createPilotController({db,config,now,tx,gateway}){
   return tx(()=>{const g=authorized(t);if(!active(g))fail(402,'Срок доступа истёк');
    const one=price(kind,quote.inputBound,quote.outputBound),total=one*(kind==='embedding'?1:2);
    if(dailyUsed()+total>dailyCap())fail(402,'Дневной бюджет пилота исчерпан; обратитесь к администратору.');
-   const n=db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining-1,audio_seconds_remaining=audio_seconds_remaining-?,budget_remaining_kop=budget_remaining_kop-? WHERE id=? AND revoked_at IS NULL AND expires_at>? AND requests_remaining>0 AND audio_seconds_remaining>=? AND budget_remaining_kop>=?').run(audio,total,g.id,now(),audio,total);
+   const requestCost=kind==='chat'?1:0;
+   const n=db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining-?,audio_seconds_remaining=audio_seconds_remaining-?,budget_remaining_kop=budget_remaining_kop-? WHERE id=? AND revoked_at IS NULL AND expires_at>? AND requests_remaining>=? AND audio_seconds_remaining>=? AND budget_remaining_kop>=?').run(requestCost,audio,total,g.id,now(),requestCost,audio,total);
    if(n.changes!==1)fail(402,'Лимит запросов, аудио или внутренний бюджет исчерпан.');
    const id=randomBytes(12).toString('hex');
    db.prepare("INSERT INTO pilot_usage(id,grant_id,kind,started_at,state,reserved_kop,charged_kop,basis,audio_seconds) VALUES(?,?,?,?,'pending',?,?,'reserve',?)").run(id,g.id,kind,now(),total,total,audio);
-   return {id,grantId:g.id,total,one,kind,audio};
+   return {id,grantId:g.id,total,one,kind,audio,requestCost};
   });
  }
  function settle(r,out,{accepted=false,success=false,usage=null}={}){
@@ -120,7 +121,7 @@ export function createPilotController({db,config,now,tx,gateway}){
    // Unsuccessful calls with no accepted upstream response restore user quota,
    // but not uncertain provider spend. No double quota charge for fallback.
    const refundQuota=(!success&&!accepted)?1:0;
-   db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining+?,audio_seconds_remaining=audio_seconds_remaining+?,budget_remaining_kop=MAX(0,budget_remaining_kop+?) WHERE id=?').run(refundQuota,refundQuota*r.audio,r.total-charge,r.grantId);
+   db.prepare('UPDATE pilot_grants SET requests_remaining=requests_remaining+?,audio_seconds_remaining=audio_seconds_remaining+?,budget_remaining_kop=MAX(0,budget_remaining_kop+?) WHERE id=?').run(refundQuota*r.requestCost,refundQuota*r.audio,r.total-charge,r.grantId);
   });
  }
  async function chat(t,raw,signal,send){

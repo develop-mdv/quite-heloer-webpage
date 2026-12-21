@@ -34,7 +34,7 @@ test('explicit 503 falls back once; models, URLs, credential routing and public 
   const gateway = createProviderGateway(cfg, m);
   const result = await gateway.chat({
     ...textBody, provider: 'untrusted', baseURL: 'https://evil.invalid', max_tokens: 90000,
-    user: 'arbitrary', tools: [{ type: 'function' }], metadata: { objective: 'cheapest' }
+    reasoning: {effort:'high'}, user: 'arbitrary', tools: [{ type: 'function' }], metadata: { objective: 'cheapest' }
   });
   assert.equal(result.provider, 'polza');
   assert.equal(result.model, 'google/gemini-helium');
@@ -42,7 +42,8 @@ test('explicit 503 falls back once; models, URLs, credential routing and public 
   assert.deepEqual(m.calls.map(x => x.url), ['https://api.alltokens.ru/api/v1/chat/completions','https://polza.ai/api/v1/chat/completions']);
   assert.deepEqual(m.calls.map(x => x.opts.headers.Authorization), ['Bearer fixture-alltokens','Bearer fixture-polza']);
   assert(m.calls.every(x => x.opts.redirect === 'error'));
-  assert.deepEqual(m.calls[0].body, { messages: textBody.messages, max_tokens: 1600, stream: false, model: 'google/gemini-helium' });
+  assert.deepEqual(m.calls[0].body, { messages: textBody.messages, max_tokens: 1600, stream: false, model: 'google/gemini-helium', reasoning: {effort:'minimal'} });
+  assert.deepEqual(m.calls[1].body.reasoning, {effort:'minimal'});
   assert.deepEqual(result.attempts.map(x => [x.provider, x.status, x.category]), [['alltokens',503,'retryable_http'],['polza',200,'accepted']]);
   const publicJson = await result.response.json();
   assert.equal(publicJson.model, 'quiet-helper-chat');
@@ -134,6 +135,7 @@ test('audio converted to fixed nonstreaming Gemini input_audio; bounded WAV and 
   assert.equal(result.provider,'polza');
   assert.equal(m.calls[0].body.model,'google/gemini-helium');
   assert.equal(m.calls[0].body.stream,false);
+  assert.deepEqual(m.calls[0].body.reasoning,{effort:'minimal'});
   assert.deepEqual(m.calls[0].body.messages[0].content[1],{type:'input_audio',input_audio:{data:b.toString('base64'),format:'wav'}});
   assert.equal(result.usage.costRub,.036);
   assert.equal(result.usage.estimatedCostRub,null);
@@ -170,4 +172,18 @@ test('usage preserves absent fields and separates reported RUB from text estimat
   assert(Math.abs(r.estimatedCostRub-.272985)<1e-8);
   assert.equal(normalizeUsage('polza','stt',{prompt_tokens:10,completion_tokens:5}).estimatedCostRub,null);
   assert.equal(normalizeUsage('alltokens','embeddings',{prompt_tokens:1000}).estimatedCostRub,.025);
+});
+
+test('reasoning-only or empty chat never succeeds or replays; silence transcript may be empty', async()=>{
+  const m=mock(completion(''));
+  await assert.rejects(createProviderGateway(cfg,m).chat(textBody),e=>e.status===502);
+  assert.equal(m.calls.length,1);
+  const a=mock(completion(''));
+  assert.deepEqual((await createProviderGateway(cfg,a).transcribe(wav(),'ru')).data,{text:''});
+  const b=mock(sse(['data: {"choices":[{"delta":{"reasoning":"private"},"finish_reason":null}]}',
+    'data: {"choices":[{"delta":{},"finish_reason":"length"}],"usage":{"completion_tokens":32,"cost":0.04}}','data: [DONE]']));
+  const result=await createProviderGateway(cfg,b).chat({...textBody,stream:true});
+  await assert.rejects(result.response.text(),e=>e.status===502);
+  assert.equal((await result.usage).costRub,.04);
+  assert.equal(b.calls.length,1);
 });

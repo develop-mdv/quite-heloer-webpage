@@ -102,3 +102,7 @@ Official protocol documentation: [AllTokens chat](https://docs.alltokens.ru/api/
 Both document base64 `input_audio` WAV and support inline image input.
 Actual Helium requests, billing, latency and transcription quality require
 the opt-in probe; these are not verified by the mock tests.
+
+### Measured Helium reasoning policy (2026-12-21)
+
+Both gateways accepted a top-level `reasoning: { effort: 'minimal' }` with zero reported reasoning tokens on a short synthetic request. AllTokens reported 0.0095082 RUB in 3.491 s and Polza 0.01070768 RUB in 2.843 s; these are individual observations, not latency or price guarantees. The server fixes this policy for chat and transcription, including fallback, and discards caller-provided reasoning controls. Embeddings are unchanged. The probe now caps chat/vision/stream at 256 tokens and reports `firstTextMs` for streaming and reasoning token counts when present. Empty chat responses are errors and never replayed automatically; empty transcription of silence remains valid.

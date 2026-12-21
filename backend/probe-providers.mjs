@@ -73,13 +73,30 @@ async function run() {
   console.log(JSON.stringify({provider,mode,budgetRub:budget,warning:'Synthetic-only; local budget uses observed cost, enforce hard cap with test key.',pricingSnapshot}));
   for(const kind of mode==='all'?modes:[mode]){
     const started=performance.now();
-    let result, fixture;
+    let result, fixture, firstTextMs;
     if(kind==='chat'||kind==='stream'||kind==='vision'){
       const content=kind==='vision'?[{type:'text',text:'Назови цвет пикселя одним словом.'},
-        {type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII='}}]:'Ответь одним словом: SQL.';
-      result=await gateway.chat({model:'quiet-helper-chat',messages:[{role:'user',content}],stream:kind==='stream',max_tokens:32});
+        {type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII='}}]:kind==='stream'?'В 2–3 предложениях объясни разницу между LEFT JOIN и INNER JOIN.':'Ответь одним словом: SQL.';
+      result=await gateway.chat({model:'quiet-helper-chat',messages:[{role:'user',content}],stream:kind==='stream',max_tokens:256});
       // Consume actual stream/JSON to settle usage; never print response contents.
-      await result.response.text();
+      if(kind==='stream'){
+        const reader=result.response.body.getReader(), decoder=new TextDecoder();
+        let pending='';
+        try {
+          for(;;){
+            const {done,value}=await reader.read();if(done)break;
+            pending+=decoder.decode(value,{stream:true});
+            for(let pos;(pos=pending.indexOf('\n'))>=0;){
+              const line=pending.slice(0,pos);pending=pending.slice(pos+1);
+              if(firstTextMs===undefined&&line.startsWith('data: ')&&line!=='data: [DONE]'){
+                const chunk=JSON.parse(line.slice(6));
+                if(typeof chunk.choices?.[0]?.delta?.content==='string'&&chunk.choices[0].delta.content.trim())
+                  firstTextMs=Math.round(performance.now()-started);
+              }
+            }
+          }
+        }finally{reader.releaseLock();}
+      } else await result.response.text();
       result={...result,usage:await result.usage};
     }else if(kind==='stt'){
       const audio=fixedSpeech();fixture=audio.fixture;
@@ -87,7 +104,7 @@ async function run() {
     }else result=await gateway.embeddings({model:'quiet-helper-embedding',input:['Синтетическая проверка SQL']});
     const {usage,provider:actualProvider,model,attempts}=result;
     console.log(JSON.stringify({kind,provider:actualProvider,model,fixture,latencyMs:Math.round(performance.now()-started),
-      usage,attempts,...(kind==='embeddings'?{dimensions:result.data.data[0]?.embedding.length,embeddingIndexVersion:gateway.embeddingIndexVersion}:{})}));
+      firstTextMs,usage,attempts,...(kind==='embeddings'?{dimensions:result.data.data[0]?.embedding.length,embeddingIndexVersion:gateway.embeddingIndexVersion}:{})}));
     // Do not continue a batch if actual charge is unknown (estimate is not a debit).
     if(usage?.costRub==null){unknownCosts++;console.log('Stopped: API did not report actual cost. Verify provider account debit before additional calls.');break;}
     spent+=usage.costRub;

@@ -4,6 +4,7 @@ on:
     paths:
       - 'backend/**'
       - 'deploy/install-cloud-test.sh'
+      - 'deploy/configure-cloud-pilot.sh'
       - 'deploy/cloud-test.nginx-snippet.conf'
       - '.github/workflows/cloud-backend-test.yml'
   push:
@@ -11,6 +12,7 @@ on:
     paths:
       - 'backend/**'
       - 'deploy/install-cloud-test.sh'
+      - 'deploy/configure-cloud-pilot.sh'
       - 'deploy/cloud-test.nginx-snippet.conf'
       - '.github/workflows/cloud-backend-test.yml'
 permissions:
@@ -25,6 +27,19 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - run: node --test backend/server.test.mjs
+      - run: node --test backend/*.test.mjs
       - run: bash -n deploy/install-cloud-test.sh
       - run: node --check backend/operator.mjs
+      - run: bash -n deploy/configure-cloud-pilot.sh
+
+      - name: Verify the private admin page in Chromium
+        run: |
+          npm install --prefix /tmp/qh-admin-ui --no-audit --no-fund playwright-core@1.66.0
+          export QH_PLAYWRIGHT_MODULE=/tmp/qh-admin-ui/node_modules/playwright-core
+          export QH_CHROME="$(command -v google-chrome || command -v chromium)"
+          node backend/admin-ui-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Quiet-Helper-Cloud-Admin-UI
+          path: admin-smoke-output/*.png
+          retention-days: 7

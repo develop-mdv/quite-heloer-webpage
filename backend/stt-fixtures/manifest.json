@@ -1,0 +1,43 @@
+[
+  {
+    "id": "short",
+    "file": "short.wav.gz",
+    "reference": "Что такое LEFT JOIN в SQL",
+    "terms": [
+      "LEFT JOIN",
+      "SQL"
+    ],
+    "seconds": 2.762
+  },
+  {
+    "id": "mixed",
+    "file": "mixed.wav.gz",
+    "reference": "Как связать PostgreSQL с Python и проверить REST API в Docker",
+    "terms": [
+      "PostgreSQL",
+      "Python",
+      "REST API",
+      "Docker"
+    ],
+    "seconds": 5.469
+  },
+  {
+    "id": "noisy",
+    "file": "noisy.wav.gz",
+    "reference": "Как связать PostgreSQL с Python и проверить REST API в Docker",
+    "terms": [
+      "PostgreSQL",
+      "Python",
+      "REST API",
+      "Docker"
+    ],
+    "seconds": 5.469
+  },
+  {
+    "id": "silence",
+    "file": "silence.wav.gz",
+    "reference": "",
+    "terms": [],
+    "seconds": 1.2
+  }
+]

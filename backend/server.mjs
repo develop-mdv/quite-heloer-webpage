@@ -1,11 +1,15 @@
 import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac,randomBytes,randomInt,timingSafeEqual} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {createPilotController,PilotError} from './pilot.mjs';
+import {adminPage} from './admin-page.mjs';
 
-// This implementation is intentionally a test sandbox: no live payments, real
-// models, customer data, or production entitlement can be enabled by config.
+// Payment sandbox: no live sales. Only separately issued manual pilot grants
+// can use real providers after the owner explicitly enables them.
 const PREFIX='/api/v1';
 const HOUR=3600000;
 const plans={
@@ -26,6 +30,9 @@ function validConfig(config){
  if(config.accessSecret.length<43||config.adminToken.length<43)throw Error('Generate independent random secrets (at least 32 bytes)');
  if(!['md5','sha1','sha256','sha384','sha512','ripemd160'].includes(config.hashAlgorithm))throw Error('Unsupported signature algorithm');
  if(!Number.isInteger(config.port)||config.port<1024||config.port>65535)throw Error('Invalid port');
+ if(config.pilotEnabled===true){
+  if(!Number.isInteger(config.pilotMaxGrantKop)||config.pilotMaxGrantKop<100||config.pilotMaxGrantKop>10000||!Number.isInteger(config.pilotDailyBudgetKop)||config.pilotDailyBudgetKop<config.pilotMaxGrantKop||config.pilotDailyBudgetKop>20000)throw Error('Invalid pilot budget caps');
+ }
 }
 function amountKopecks(s){
  if(typeof s!=='string'||!/^\d{1,8}(?:\.\d{1,6})?$/.test(s))return null;
@@ -47,27 +54,29 @@ async function jsonBody(req,maximum=1024*1024){
 }
 function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));}
 function plain(res,status,text){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(text);}
-function wavSeconds(buf){
+function wavInfo(buf){
  if(buf.length<44||buf.toString('ascii',0,4)!=='RIFF'||buf.toString('ascii',8,12)!=='WAVE')fail(400,'Нужен WAV PCM 16 кГц моно');
  if(buf.readUInt32LE(4)!==buf.length-8)fail(400,'Неверный размер WAV');
- let format=null,bytes=0;
- for(let off=12;off+8<=buf.length;){
+ let format=null,bytes=0,maxAbs=0,off=12;
+ for(;off+8<=buf.length;){
   const name=buf.toString('ascii',off,off+4),size=buf.readUInt32LE(off+4),end=off+8+size;
   if(end>buf.length)fail(400,'Некорректный WAV');
-  if(name==='fmt '&&size>=16)format={type:buf.readUInt16LE(off+8),channels:buf.readUInt16LE(off+10),rate:buf.readUInt32LE(off+12),byteRate:buf.readUInt32LE(off+16),bits:buf.readUInt16LE(off+22)};
-  if(name==='data')bytes+=size;
+  if(name==='fmt '&&size>=16){if(format)fail(400,'Некорректный WAV');format={type:buf.readUInt16LE(off+8),channels:buf.readUInt16LE(off+10),rate:buf.readUInt32LE(off+12),byteRate:buf.readUInt32LE(off+16),blockAlign:buf.readUInt16LE(off+20),bits:buf.readUInt16LE(off+22)};}
+  if(name==='data'){if(size%2)fail(400,'Некорректный WAV');bytes+=size;for(let i=off+8;i<end;i+=2)maxAbs=Math.max(maxAbs,Math.abs(buf.readInt16LE(i)));}
   off=end+(size%2);
  }
- if(!format||format.type!==1||format.channels!==1||format.rate!==16000||format.byteRate!==32000||format.bits!==16||!bytes||bytes%2)fail(400,'Нужен WAV PCM 16 кГц моно');
- const seconds=Math.ceil(bytes/32000);if(seconds>30)fail(400,'Тестовый WAV не должен превышать 30 секунд');return seconds;
+ if(off!==buf.length||!format||format.type!==1||format.channels!==1||format.rate!==16000||format.byteRate!==32000||format.blockAlign!==2||format.bits!==16||!bytes||bytes%2)fail(400,'Нужен WAV PCM 16 кГц моно');
+ const seconds=Math.ceil(bytes/32000);if(seconds>30)fail(400,'Тестовый WAV не должен превышать 30 секунд');return {seconds,silent:maxAbs<=4};
 }
+function wavSeconds(buf){return wavInfo(buf).seconds;}
 function vector(text){
  const bytes=createHash('sha256').update(text).digest();
  return Array.from(bytes.subarray(0,16),n=>(n-127.5)/127.5);
 }
 
-export function createApp(config,{now=()=>Date.now()}={}){
+export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
  validConfig(config);
+ if(config.pilotEnabled===true&&!gateway)throw Error('Pilot enabled without provider gateway');
  const db=new DatabaseSync(config.dbPath);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -85,6 +94,7 @@ export function createApp(config,{now=()=>Date.now()}={}){
  if(metadata&&metadata.value!==fingerprint){db.close();throw Error('Access secret does not match existing sandbox database');}
  db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES ('test-secret-id',?)").run(fingerprint);
  const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const pilot=createPilotController({db,config,now,tx,gateway});
  const getOrder=id=>db.prepare('SELECT * FROM orders WHERE id=?').get(id);
  const getGrant=id=>db.prepare('SELECT * FROM grants WHERE order_id=?').get(id);
  const accessCode=o=>'QHT-'+hmac(config.accessSecret,'code:'+o.id+':'+o.nonce);
@@ -92,7 +102,10 @@ export function createApp(config,{now=()=>Date.now()}={}){
  const active=g=>g&&g.activated_at!==null&&g.expires_at>now()&&g.revoked_at===null;
  const details=g=>({active:!!active(g),expiresAt:g?.expires_at==null?null:new Date(g.expires_at).toISOString(),
   limits:{requestsRemaining:g?.requests_remaining??0,audioSecondsRemaining:g?.audio_seconds_remaining??0},embeddingIndexVersion:'mock-v1'});
- function admin(req){if(!equal(bearer(req),config.adminToken))fail(401,'Нет доступа к операторским функциям');}
+ function localOnly(req){
+  if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||req.headers['x-real-ip']||req.headers['x-forwarded-for']||req.headers['x-forwarded-proto'])fail(404,'Не найдено');
+ }
+ function admin(req){localOnly(req);if(!equal(bearer(req),config.adminToken))fail(401,'Нет доступа к операторским функциям');}
  function authorized(req){
   const token=bearer(req);if(!token.startsWith('qht_'))fail(401,'Нет тестового токена');
   const g=db.prepare('SELECT * FROM grants WHERE token_hash=?').get(hash(token));
@@ -162,7 +175,24 @@ export function createApp(config,{now=()=>Date.now()}={}){
   try{
    const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith(PREFIX+'/'))fail(404,'Не найдено');
    const path=url.pathname.slice(PREFIX.length);rate(req,path);
-   if(req.method==='GET'&&path==='/health')return json(res,200,{status:'ok',mode:'test',aiMode:'mock'});
+   if(req.method==='GET'&&path==='/health')return json(res,200,{status:'ok',mode:'test',aiMode:'mock',...(pilot.enabled()?{pilotEnabled:true}:{})});
+   if(req.method==='GET'&&(path==='/admin'||path==='/admin/')){
+    localOnly(req);const nonce=randomBytes(16).toString('base64');
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+    return res.end(adminPage(nonce));
+   }
+   if(path.startsWith('/admin/')){
+    admin(req);
+    if(req.method==='GET'&&path==='/admin/summary')return json(res,200,pilot.summary());
+    if(req.method==='POST'&&path==='/admin/pilots')return json(res,201,pilot.create(await jsonBody(req,16384)));
+    const match=/^\/admin\/pilots\/([a-f0-9]{24})\/(revoke|code|adjust)$/.exec(path);
+    if(req.method==='POST'&&match){
+     if(match[2]==='revoke')return json(res,200,pilot.revoke(match[1]));
+     if(match[2]==='adjust')return json(res,200,pilot.adjust(match[1],await jsonBody(req,16384)));
+     return json(res,200,pilot.reveal(match[1]));
+    }
+    fail(404,'Маршрут админки не найден');
+   }
    if(path==='/robokassa/result'&&['GET','POST'].includes(req.method)){
     let params=url.searchParams;
     if(req.method==='POST'){
@@ -183,8 +213,38 @@ export function createApp(config,{now=()=>Date.now()}={}){
     if(req.method==='GET'&&!orderMatch[2])return json(res,200,{id,plan:o.plan,mode:'test',amount:(o.amount_kop/100).toFixed(2),paid:o.paid_at!==null,paidAt:o.paid_at,accessCode:g&&g.revoked_at===null?accessCode(o):null,access:g?details(g):null});
     if(req.method==='POST'&&orderMatch[2]){if(!g)fail(409,'Доступ пока не выдан');db.prepare('UPDATE grants SET revoked_at=COALESCE(revoked_at,?) WHERE order_id=?').run(now(),id);return json(res,200,{revoked:true});}
    }
-   if(req.method==='POST'&&path==='/activate'){const body=await jsonBody(req,16384);return json(res,200,activate(body?.code));}
-   if(req.method==='GET'&&path==='/access')return json(res,200,details(authorized(req)));
+   if(req.method==='POST'&&path==='/activate'){const body=await jsonBody(req,16384);return json(res,200,typeof body?.code==='string'&&body.code.trim().startsWith('QHP-')?pilot.activate(body.code):activate(body?.code));}
+   if(req.method==='GET'&&path==='/access')return json(res,200,bearer(req).startsWith('qhp_')?pilot.status(bearer(req)):details(authorized(req)));
+   if(req.method==='POST'&&bearer(req).startsWith('qhp_')&&['/chat/completions','/audio/transcriptions','/embeddings'].includes(path)){
+    const t=bearer(req),controller=new AbortController();
+    // Reject invalid credentials before reading a large audio/image request.
+    const state=pilot.status(t);if(!state.active)fail(402,'Доступ пилота истёк или выключен');
+    res.once('close',()=>{if(!res.writableEnded)controller.abort();});
+    if(path==='/chat/completions'){
+     const body=await jsonBody(req,4*1024*1024);
+     await pilot.chat(t,body,controller.signal,async response=>{
+      const contentType=(response.headers.get('content-type')??'').includes('text/event-stream')?'text/event-stream; charset=utf-8':'application/json; charset=utf-8';
+      res.writeHead(200,{'Content-Type':contentType,'Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'});
+      if(contentType.startsWith('text/event-stream')){
+       res.socket?.setNoDelay(true);
+       res.flushHeaders();
+      }
+      if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
+     });
+     return;
+    }
+    if(path==='/embeddings')return json(res,200,await pilot.embeddings(t,await jsonBody(req,1024*1024),controller.signal));
+    const type=req.headers['content-type']??'';if(!type.startsWith('multipart/form-data;'))fail(415,'Требуется multipart');
+    const buffer=await readBody(req,2*1024*1024);let form;
+    try{form=await new Request('http://localhost',{method:'POST',headers:{'Content-Type':type},body:buffer}).formData();}catch{fail(400,'Некорректный multipart');}
+    const file=form.get('file'),language=form.get('language');if(form.get('model')!==aliases.speech||!file||typeof file==='string'||(language&&typeof language!=='string'))fail(400,'Неверный формат аудио');
+    const wav=Buffer.from(await file.arrayBuffer()),info=wavInfo(wav);
+    if(language&&!['ru','en','auto'].includes(language))fail(400,'Недопустимый язык');
+    // Reject digital silence locally. This is intentionally not an acoustic VAD;
+    // client-side VAD still handles speech boundaries and other noises.
+    if(info.silent)return json(res,200,{text:''});
+    return json(res,200,await pilot.speech(t,wav,language??'auto',info.seconds,controller.signal));
+   }
    if(req.method==='POST'&&path==='/chat/completions'){
     authorized(req);
     const body=await jsonBody(req,12*1024*1024);
@@ -211,14 +271,20 @@ export function createApp(config,{now=()=>Date.now()}={}){
     return json(res,200,{object:'list',model:aliases.embedding,data:items.map((s,index)=>({object:'embedding',index,embedding:vector(s)}))});
    }
    fail(404,'Маршрут не найден');
-  }catch(e){if(!res.headersSent)json(res,e instanceof HttpError?e.status:500,{error:{message:e instanceof HttpError?e.message:'Внутренняя ошибка тестового сервера',type:'quiet_helper_test_error'}});else res.end();}
+  }catch(e){if(!res.headersSent)json(res,(e instanceof HttpError||e instanceof PilotError)?e.status:502,{error:{message:(e instanceof HttpError||e instanceof PilotError)?e.message:'Поставщик временно недоступен или произошла ошибка сервера',type:'quiet_helper_test_error'}});else res.end();}
  });
  return {server,db,close:async()=>{if(server.listening)await new Promise(resolve=>server.close(resolve));db.close();}};
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const config=JSON.parse(readFileSync(process.env.QH_CONFIG??'/etc/quiet-helper-cloud-test/config.json','utf8'));
- const app=createApp(config);
- app.server.listen(config.port,'127.0.0.1',()=>console.log('Quiet Helper Cloud sandbox: listening on loopback; test payments and mock AI only'));
+ const providerPath=process.env.QH_PROVIDER_CONFIG??'/etc/quiet-helper-cloud-test/providers.json';
+ if(existsSync(providerPath)){
+  const values=JSON.parse(readFileSync(providerPath,'utf8'));
+  for(const key of ['pilotEnabled','alltokensKey','polzaKey','primaryProvider','speechPrimaryProvider','embeddingProvider','embeddingIndexVersion','pilotMaxGrantKop','pilotDailyBudgetKop'])if(Object.hasOwn(values,key))config[key]=values[key];
+ }
+ const gateway=config.pilotEnabled===true?(await import('./providers.mjs')).createProviderGateway(config):null;
+ const app=createApp(config,{gateway});
+ app.server.listen(config.port,'127.0.0.1',()=>console.log('Quiet Helper Cloud sandbox: test payments; manual pilot '+(config.pilotEnabled?'enabled':'disabled')));
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.close().then(()=>process.exit(0)));
 }

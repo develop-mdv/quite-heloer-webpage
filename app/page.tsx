@@ -55,6 +55,7 @@ export default function Home(){
  <section id="features" className="section shell anchor">
    <div className="section-intro"><p className="eyebrow">Чем поможет</p><h2>Подготовка, которая ближе к интервью</h2></div>
    <div className="benefit-grid">{benefits.map(({title,text,Icon})=><article className="benefit-card" key={title}><span className="benefit-icon"><Icon size={22}/></span><h3>{title}</h3><p>{text}</p></article>)}</div>
+   <div className="role-strip"><a className="text-link" href={b+'/kak-proyti-sobesedovanie/'}>Как пройти собеседование в IT <ChevronRight size={17}/></a></div>
    <div className="role-strip"><p>Для разработчиков, тестировщиков, аналитиков и DevOps.</p><a className="text-link" href={b+'/questions/'}>Вопросы для тренировки <ChevronRight size={17}/></a></div>
  </section>
 

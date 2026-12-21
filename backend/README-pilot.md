@@ -65,7 +65,8 @@ upstream списания: цены, токенизация и сетевые о
 
 ```bash
 cd ~/qh-cloud-test
-git fetch origin cloud/provider-pilot
+git remote set-branches --add origin cloud/provider-pilot
+git fetch origin
 git switch -c cloud/provider-pilot --track origin/cloud/provider-pilot
 sudo env PATH="/opt/node-v24.24.0-linux-x64/bin:/usr/sbin:/usr/bin:/sbin:/bin" bash deploy/install-cloud-test.sh
 sudo nginx -t && sudo systemctl reload nginx

@@ -149,7 +149,7 @@ export function createPilotController({db,config,now,tx,gateway}){
   const orders=db.prepare('SELECT o.id,o.plan,o.amount_kop,o.paid_at,o.created_at,g.activated_at,g.expires_at,g.revoked_at,g.requests_remaining,g.audio_seconds_remaining FROM orders o LEFT JOIN grants g ON o.id=g.order_id ORDER BY o.created_at DESC LIMIT 200').all();
   const usage=db.prepare('SELECT id,grant_id,kind,started_at,finished_at,state,provider,model,attempts,reserved_kop,charged_kop,basis,prompt_tokens,completion_tokens,reported_rub,audio_seconds FROM pilot_usage ORDER BY started_at DESC LIMIT 200').all().map(r=>({...r,attempts:r.attempts?JSON.parse(r.attempts):[]}));
   const totals=db.prepare('SELECT COUNT(*) AS calls,COALESCE(SUM(charged_kop),0) AS chargedKop,COALESCE(SUM(reported_rub),0) AS reportedRub FROM pilot_usage').get();
-  return {mode:'test',pilotEnabled:enabled(),primaryProvider:config.primaryProvider??null,embeddingProvider:config.embeddingProvider??null,embeddingIndexVersion:gateway?.embeddingIndexVersion??null,maxGrantKop:maxGrant(),dailyCapKop:dailyCap(),dailyUsedKop:dailyUsed(),totals,orders,pilots:pilots(),usage};
+  return {mode:'test',pilotEnabled:enabled(),primaryProvider:config.primaryProvider??null,speechPrimaryProvider:config.speechPrimaryProvider??config.primaryProvider??null,embeddingProvider:config.embeddingProvider??null,embeddingIndexVersion:gateway?.embeddingIndexVersion??null,maxGrantKop:maxGrant(),dailyCapKop:dailyCap(),dailyUsedKop:dailyUsed(),totals,orders,pilots:pilots(),usage};
  }
  function adjust(id,body){
   const reason=cleanLabel(body?.reason),requests=body?.requests,audio=body?.audioSeconds,budget=body?.budgetRemainingKop;

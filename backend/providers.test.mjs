@@ -187,3 +187,16 @@ test('reasoning-only or empty chat never succeeds or replays; silence transcript
   assert.equal((await result.usage).costRub,.04);
   assert.equal(b.calls.length,1);
 });
+
+test('chat and STT have independent primary and fallback routes, with embeddings pinned',async()=>{
+ const m=mock(completion('answer'),json({},503),completion('speech'));
+ const gateway=createProviderGateway({...cfg,speechPrimaryProvider:'polza'},m);
+ assert.equal((await gateway.chat(textBody)).provider,'alltokens');
+ const speech=await gateway.transcribe(wav(),'ru');
+ assert.equal(speech.provider,'alltokens');
+ assert.deepEqual(speech.attempts.map(x=>x.provider),['polza','alltokens']);
+ assert.deepEqual(m.calls.map(x=>x.url),['https://api.alltokens.ru/api/v1/chat/completions','https://polza.ai/api/v1/chat/completions','https://api.alltokens.ru/api/v1/chat/completions']);
+ assert.match(gateway.embeddingIndexVersion,/^alltokens:/);
+ assert.throws(()=>createProviderGateway({...cfg,speechPrimaryProvider:'unknown'},mock()));
+ assert.throws(()=>createProviderGateway({...cfg,polzaKey:undefined,speechPrimaryProvider:'polza'},mock()));
+});

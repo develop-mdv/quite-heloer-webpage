@@ -54,20 +54,21 @@ async function jsonBody(req,maximum=1024*1024){
 }
 function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));}
 function plain(res,status,text){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(text);}
-function wavSeconds(buf){
+function wavInfo(buf){
  if(buf.length<44||buf.toString('ascii',0,4)!=='RIFF'||buf.toString('ascii',8,12)!=='WAVE')fail(400,'Нужен WAV PCM 16 кГц моно');
  if(buf.readUInt32LE(4)!==buf.length-8)fail(400,'Неверный размер WAV');
- let format=null,bytes=0;
- for(let off=12;off+8<=buf.length;){
+ let format=null,bytes=0,maxAbs=0,off=12;
+ for(;off+8<=buf.length;){
   const name=buf.toString('ascii',off,off+4),size=buf.readUInt32LE(off+4),end=off+8+size;
   if(end>buf.length)fail(400,'Некорректный WAV');
-  if(name==='fmt '&&size>=16)format={type:buf.readUInt16LE(off+8),channels:buf.readUInt16LE(off+10),rate:buf.readUInt32LE(off+12),byteRate:buf.readUInt32LE(off+16),bits:buf.readUInt16LE(off+22)};
-  if(name==='data')bytes+=size;
+  if(name==='fmt '&&size>=16){if(format)fail(400,'Некорректный WAV');format={type:buf.readUInt16LE(off+8),channels:buf.readUInt16LE(off+10),rate:buf.readUInt32LE(off+12),byteRate:buf.readUInt32LE(off+16),blockAlign:buf.readUInt16LE(off+20),bits:buf.readUInt16LE(off+22)};}
+  if(name==='data'){if(size%2)fail(400,'Некорректный WAV');bytes+=size;for(let i=off+8;i<end;i+=2)maxAbs=Math.max(maxAbs,Math.abs(buf.readInt16LE(i)));}
   off=end+(size%2);
  }
- if(!format||format.type!==1||format.channels!==1||format.rate!==16000||format.byteRate!==32000||format.bits!==16||!bytes||bytes%2)fail(400,'Нужен WAV PCM 16 кГц моно');
- const seconds=Math.ceil(bytes/32000);if(seconds>30)fail(400,'Тестовый WAV не должен превышать 30 секунд');return seconds;
+ if(off!==buf.length||!format||format.type!==1||format.channels!==1||format.rate!==16000||format.byteRate!==32000||format.blockAlign!==2||format.bits!==16||!bytes||bytes%2)fail(400,'Нужен WAV PCM 16 кГц моно');
+ const seconds=Math.ceil(bytes/32000);if(seconds>30)fail(400,'Тестовый WAV не должен превышать 30 секунд');return {seconds,silent:maxAbs<=4};
 }
+function wavSeconds(buf){return wavInfo(buf).seconds;}
 function vector(text){
  const bytes=createHash('sha256').update(text).digest();
  return Array.from(bytes.subarray(0,16),n=>(n-127.5)/127.5);
@@ -237,7 +238,12 @@ export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
     const buffer=await readBody(req,2*1024*1024);let form;
     try{form=await new Request('http://localhost',{method:'POST',headers:{'Content-Type':type},body:buffer}).formData();}catch{fail(400,'Некорректный multipart');}
     const file=form.get('file'),language=form.get('language');if(form.get('model')!==aliases.speech||!file||typeof file==='string'||(language&&typeof language!=='string'))fail(400,'Неверный формат аудио');
-    const wav=Buffer.from(await file.arrayBuffer());return json(res,200,await pilot.speech(t,wav,language??'auto',wavSeconds(wav),controller.signal));
+    const wav=Buffer.from(await file.arrayBuffer()),info=wavInfo(wav);
+    if(language&&!['ru','en','auto'].includes(language))fail(400,'Недопустимый язык');
+    // Reject digital silence locally. This is intentionally not an acoustic VAD;
+    // client-side VAD still handles speech boundaries and other noises.
+    if(info.silent)return json(res,200,{text:''});
+    return json(res,200,await pilot.speech(t,wav,language??'auto',info.seconds,controller.signal));
    }
    if(req.method==='POST'&&path==='/chat/completions'){
     authorized(req);
@@ -275,7 +281,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const providerPath=process.env.QH_PROVIDER_CONFIG??'/etc/quiet-helper-cloud-test/providers.json';
  if(existsSync(providerPath)){
   const values=JSON.parse(readFileSync(providerPath,'utf8'));
-  for(const key of ['pilotEnabled','alltokensKey','polzaKey','primaryProvider','embeddingProvider','embeddingIndexVersion','pilotMaxGrantKop','pilotDailyBudgetKop'])if(Object.hasOwn(values,key))config[key]=values[key];
+  for(const key of ['pilotEnabled','alltokensKey','polzaKey','primaryProvider','speechPrimaryProvider','embeddingProvider','embeddingIndexVersion','pilotMaxGrantKop','pilotDailyBudgetKop'])if(Object.hasOwn(values,key))config[key]=values[key];
  }
  const gateway=config.pilotEnabled===true?(await import('./providers.mjs')).createProviderGateway(config):null;
  const app=createApp(config,{gateway});

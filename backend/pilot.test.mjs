@@ -32,8 +32,13 @@ test('manual pilot only: admin isolation, usage settles once, real gateway does 
  const emb=await post('/embeddings',{model:'quiet-helper-embedding',input:['test']},headers);assert.equal(emb.status,200);assert.equal((await emb.json()).data.length,1);
  d=await admin();assert.equal(d.pilots[0].requests_remaining,2);assert.equal(d.pilots[0].budget_remaining_kop,987);
  const b=Buffer.alloc(32044);b.write('RIFF',0);b.writeUInt32LE(32036,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(32000,40);
- const form=new FormData();form.append('file',new Blob([b],{type:'audio/wav'}),'sample.wav');form.append('model','quiet-helper-stt');
- const stt=await req('/audio/transcriptions',{method:'POST',headers,body:form});assert.equal(stt.status,200);assert.equal((await stt.json()).text,'synthetic');
+ const makeForm=wav=>{const f=new FormData();f.append('file',new Blob([wav],{type:'audio/wav'}),'sample.wav');f.append('model','quiet-helper-stt');return f;};
+ // All-zero WAV must not reserve cost/quota or call the provider.
+ const silent=await req('/audio/transcriptions',{method:'POST',headers,body:makeForm(b)});
+ assert.equal(silent.status,200);assert.equal((await silent.json()).text,'');
+ let afterSilence=await admin();assert.equal(afterSilence.pilots[0].audio_seconds_remaining,60);assert.equal(afterSilence.pilots[0].budget_remaining_kop,987);
+ b.writeInt16LE(1200,44);
+ const stt=await req('/audio/transcriptions',{method:'POST',headers,body:makeForm(b)});assert.equal(stt.status,200);assert.equal((await stt.json()).text,'synthetic');
  d=await admin();assert.equal(d.pilots[0].requests_remaining,2);assert.equal(d.pilots[0].audio_seconds_remaining,59);assert.equal(d.pilots[0].budget_remaining_kop,983);
  assert.equal((await post('/admin/pilots/'+g.id+'/adjust',{requests:4,audioSeconds:30,budgetRemainingKop:900,reason:'support'},auth)).status,200);
  d=await admin();assert.equal(d.pilots[0].requests_remaining,4);assert.equal(d.pilots[0].budget_remaining_kop,900);

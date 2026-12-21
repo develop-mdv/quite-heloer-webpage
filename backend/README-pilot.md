@@ -132,3 +132,7 @@ sudo bash deploy/configure-cloud-pilot.sh enable
 коммерческую оферту/приватность, чеки, обработку отказов/возвратов. Боевые
 пароли/БД и подтверждение настоящих платежей — отдельный этап. Сейчас эта ветка
 не может создать финансовую транзакцию Robokassa без IsTest=1.
+
+### Independent answer and speech routes
+
+After the synthetic benchmark use `sudo bash deploy/configure-cloud-pilot.sh routes alltokens polza` to set answer primary AllTokens and speech primary Polza, keeping the embedding provider and index revision unchanged. Each falls back once to the other gateway on the existing allowlisted HTTP/connection-establishment failures; no retry after acceptance or ambiguous timeout. Both use Helium minimal reasoning. The managed speech endpoint discards digitally silent PCM (absolute sample peak ≤4) without quota or provider spend. This is not a full acoustic VAD or a guarantee against hallucinations on non-silent noise.

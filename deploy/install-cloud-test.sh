@@ -20,7 +20,7 @@ if ! id qh-cloud-test >/dev/null 2>&1; then useradd --system --no-create-home --
 install -d -o root -g root -m 755 /opt/quiet-helper-cloud-test
 install -d -o root -g qh-cloud-test -m 750 /etc/quiet-helper-cloud-test
 install -d -o qh-cloud-test -g qh-cloud-test -m 700 /var/lib/quiet-helper-cloud-test
-install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" /opt/quiet-helper-cloud-test/
+install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" "$repo/backend/pilot.mjs" "$repo/backend/admin-page.mjs" "$repo/backend/providers.mjs" "$repo/backend/probe-providers.mjs" /opt/quiet-helper-cloud-test/
 if [[ ! -e /etc/quiet-helper-cloud-test/config.json ]]; then
   umask 077
   python3 - <<'PY'
@@ -56,7 +56,7 @@ else
 fi
 cat > /etc/systemd/system/quiet-helper-cloud-test.service <<UNIT
 [Unit]
-Description=Quiet Helper Cloud TEST sandbox (mock AI only)
+Description=Quiet Helper Cloud TEST and restricted manual pilot
 After=network.target
 
 [Service]
@@ -95,4 +95,4 @@ done
 # This is only a snippet, not an automatic overwrite or reload of the live TLS server.
 install -D -m 644 "$repo/deploy/cloud-test.nginx-snippet.conf" /etc/nginx/snippets/quiet-helper-cloud-test.conf
 echo 'Sandbox installed locally. Include /etc/nginx/snippets/quiet-helper-cloud-test.conf inside the existing quiet-helper.ru HTTPS server block; nginx -t before reload.'
-echo 'Use sudo qh-cloud-test create session; only IsTest=1 and mock AI are supported.'
+echo 'Use sudo qh-cloud-test create session; test orders remain mock. Admin panel is loopback-only.'

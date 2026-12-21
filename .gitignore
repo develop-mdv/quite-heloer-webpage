@@ -11,3 +11,5 @@ backend/config.json
 backend/*.sqlite
 backend/*.sqlite-*
 backend/.env*
+
+admin-smoke-output/

@@ -5,6 +5,7 @@ const [command,arg]=process.argv.slice(2);
 const url='http://127.0.0.1:'+config.port+'/api/v1/test/orders';
 const headers={Authorization:'Bearer '+config.adminToken,'Content-Type':'application/json'};
 let response;
+if(command==='admin-token'){console.log(config.adminToken);process.exit(0);}
 switch(command){
  case 'create': response=await fetch(url,{method:'POST',headers,body:JSON.stringify({plan:arg??'session'})});break;
  case 'status':

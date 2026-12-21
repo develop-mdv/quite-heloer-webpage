@@ -78,3 +78,57 @@ test('refuses any live or real-AI configuration',()=>{
  assert.throws(()=>createApp({...settings,mode:'live',dbPath:':memory:'}),/Only mode=test/);
  assert.throws(()=>createApp({...settings,aiMode:'real',dbPath:':memory:'}),/Only mode=test/);
 });
+
+test('private buyer portal only issues a mock code after authenticated ResultURL',async t=>{
+ const logs=['log','info','warn','error'].map(name=>t.mock.method(console,name,()=>{}));
+ let time=Date.now();
+ const app=createApp({...settings,dbPath:':memory:',buyerCheckoutEnabled:true},{now:()=>time});
+ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(()=>app.close());
+ const root='http://127.0.0.1:'+app.server.address().port+'/api/v1';
+ const checkout='/test/checkout';
+ const get=(path,headers)=>fetch(root+path,{headers});
+ const post=(path,data,headers)=>fetch(root+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+ const auth=secret=>({Authorization:'Bearer '+secret});
+ const callback=(id,signature)=>fetch(root+'/robokassa/result',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({InvId:String(id),OutSum:'100.00',SignatureValue:signature??sign('100.00',String(id),settings.testPassword2)})});
+ const page=await get(checkout);
+ assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'no-store');
+ assert.match(await page.text(),/Тестовая оплата/);
+ assert.equal((await get(checkout,{'X-Forwarded-For':'198.51.100.1'})).status,404);
+ assert.equal((await post(checkout+'/invitations',{plan:'session'})).status,401);
+ const issued=await post(checkout+'/invitations',{plan:'session'},admin);
+ assert.equal(issued.status,201);
+ const {id,secret,paymentUrl}=await issued.json();
+ assert.match(secret,/^[A-Za-z0-9_-]{43}$/);assert.equal(new URL(paymentUrl).searchParams.get('IsTest'),'1');assert.ok(!paymentUrl.includes(secret));
+ const row=app.db.prepare('SELECT * FROM buyer_checkout WHERE order_id=?').get(id);
+ assert.equal(row.secret_hash,createHash('sha256').update(secret).digest('hex'));
+ assert.ok(!JSON.stringify(row).includes(secret));
+ const status=(order=id,token=secret,extra={})=>post(checkout+'/status',{id:order},{...auth(token),...extra});
+ const unauthorized=[await status(id,'x'.repeat(43)),await status(id===1000000000?id+1:id-1),await post(checkout+'/status',{id}),await status(id,secret,{Origin:'https://example.test'})];
+ for(const r of unauthorized){assert.equal(r.status,404);const body=await r.text();assert.ok(!body.includes(secret));assert.ok(!body.includes('QHT-'));}
+ const pending=async()=>{const r=await status();assert.equal(r.status,200);const j=await r.json();assert.equal(j.status,'pending');assert.ok(!('accessCode'in j));};
+ await pending();assert.equal((await get('/robokassa/return?InvId='+id)).status,200);await pending();
+ assert.equal((await callback(id,'0'.repeat(64))).status,403);await pending();
+ assert.equal(await (await callback(id)).text(),'OK'+id);
+ assert.equal(await (await callback(id)).text(),'OK'+id);
+ assert.equal(app.db.prepare('SELECT count(*) AS n FROM grants').get().n,1);
+ const first=await (await status()).json(),retry=await (await status()).json();
+ assert.equal(first.status,'paid');assert.match(first.accessCode,/^QHT-/);assert.equal(retry.accessCode,first.accessCode);
+ assert.equal((await status(id,'x'.repeat(43))).status,404);
+ const activate=(await (await post('/activate',{code:first.accessCode})).json()).token;
+ const mocked=await post('/chat/completions',{model:'quiet-helper-chat',messages:[{role:'user',content:'hi'}]},auth(activate));
+ assert.equal(mocked.status,200);assert.match(await mocked.text(),/Реальная AI-модель не вызывается/);
+ assert.equal((await post('/test/orders/'+id+'/revoke',{},admin)).status,200);
+ assert.equal((await (await status()).json()).status,'unavailable');
+ const emitted=JSON.stringify(logs.flatMap(fn=>fn.mock.calls.map(call=>call.arguments)));
+ assert.ok(!emitted.includes(secret));assert.ok(!emitted.includes(first.accessCode));
+ time+=24*3600000;
+ assert.equal((await status()).status,404);
+});
+
+test('private buyer checkout is disabled by default',async t=>{
+ const app=createApp({...settings,dbPath:':memory:'});
+ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(()=>app.close());
+ const root='http://127.0.0.1:'+app.server.address().port+'/api/v1/test/checkout';
+ const options={method:'POST',headers:{...admin,'Content-Type':'application/json'},body:'{"plan":"session"}'};
+ for(const r of [await fetch(root), await fetch(root+'/invitations',options), await fetch(root+'/status',options)])assert.equal(r.status,404);
+});

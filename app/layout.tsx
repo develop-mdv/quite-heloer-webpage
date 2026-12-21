@@ -11,6 +11,10 @@ export const metadata: Metadata = {
   alternates:{canonical:absolute()},
   openGraph:{type:'website',locale:'ru_RU',siteName:config.name,title:config.title,description:config.description,url:absolute(), images:[{url:absolute('og.png'),width:1200,height:630,alt:'Quiet Helper: AI-помощник для технических собеседований'}]},
   twitter:{card:'summary_large_image',title:config.title,description:config.description,images:[absolute('og.png')]},
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? {google: process.env.GOOGLE_SITE_VERIFICATION} : {}),
+    ...(process.env.YANDEX_SITE_VERIFICATION ? {yandex: process.env.YANDEX_SITE_VERIFICATION} : {}),
+  },
   icons:{icon:img('quiet-icon.png')},
 };
 

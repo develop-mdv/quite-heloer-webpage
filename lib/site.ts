@@ -49,5 +49,5 @@ export const config = {
 };
 export const img = (path: string) => config.base + '/'+path;
 export const absolute = (path = '') => config.url + '/' + path.replace(/^\//, '');
-export const availableRoutes = ['blog','questions','interview/sql','interview/python','interview/qa','interview/data-analyst','interview/system-analyst','download','docs','privacy','terms','offer'];
+export const availableRoutes = ['blog','questions','kak-proyti-sobesedovanie','ii-dlya-poiska-raboty','pomoschnik-dlya-sobesedovaniy','interview/sql','interview/python','interview/qa','interview/data-analyst','interview/system-analyst','download','docs','privacy','terms','offer'];
 export const futureRoutes = ['alternatives/pluely','alternatives/cluely','alternatives/sobes-tech'];

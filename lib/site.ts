@@ -31,6 +31,7 @@ export const config = {
   },
   contact: 'mailto:' + (process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'dima_may@bk.ru'),
   socials: [] as {label:string; url:string}[],
+  firstPartyCounts: process.env.NEXT_PUBLIC_FIRST_PARTY_COUNTS === 'true',
   metrikaId: (process.env.NEXT_PUBLIC_METRIKA_ID || '').replace(/[^0-9]/g, ''),
   cloud: {
     // Set only when the production account portal is ready.

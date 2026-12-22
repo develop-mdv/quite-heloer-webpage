@@ -21,6 +21,7 @@ jobs:
       NEXT_PUBLIC_SITE_URL: https://quiet-helper.ru
       NEXT_PUBLIC_BASE_PATH: ''
       NEXT_PUBLIC_SUPPORT_EMAIL: ${{ vars.NEXT_PUBLIC_SUPPORT_EMAIL }}
+      NEXT_PUBLIC_FIRST_PARTY_COUNTS: ${{ vars.NEXT_PUBLIC_FIRST_PARTY_COUNTS }}
       NEXT_PUBLIC_ACCOUNT_URL: ${{ vars.NEXT_PUBLIC_ACCOUNT_URL }}
       GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
       YANDEX_SITE_VERIFICATION: ${{ vars.YANDEX_SITE_VERIFICATION }}
@@ -34,6 +35,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: python3 deploy/test_receive.py
+      - run: python3 deploy/test_analytics.py
+      - run: python3 deploy/test_install_analytics.py
+      - name: Smoke-test anonymous metrics Nginx endpoint
+        run: |
+          command -v nginx >/dev/null || (sudo apt-get update && sudo apt-get install -y nginx)
+          bash deploy/test-analytics-nginx.sh
       - run: npm ci
       - run: npm run build
       - run: npm run check

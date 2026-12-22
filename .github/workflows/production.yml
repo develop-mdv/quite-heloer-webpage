@@ -35,6 +35,11 @@ jobs:
           node-version: '24'
           cache: npm
       - run: python3 deploy/test_receive.py
+      - run: python3 deploy/test_analytics.py
+      - name: Smoke-test anonymous metrics Nginx endpoint
+        run: |
+          command -v nginx >/dev/null || (sudo apt-get update && sudo apt-get install -y nginx)
+          bash deploy/test-analytics-nginx.sh
       - run: npm ci
       - run: npm run build
       - run: npm run check

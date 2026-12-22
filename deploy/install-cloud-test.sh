@@ -20,7 +20,7 @@ if ! id qh-cloud-test >/dev/null 2>&1; then useradd --system --no-create-home --
 install -d -o root -g root -m 755 /opt/quiet-helper-cloud-test
 install -d -o root -g qh-cloud-test -m 750 /etc/quiet-helper-cloud-test
 install -d -o qh-cloud-test -g qh-cloud-test -m 700 /var/lib/quiet-helper-cloud-test
-install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" "$repo/backend/pilot.mjs" "$repo/backend/admin-page.mjs" "$repo/backend/checkout-page.mjs" "$repo/backend/providers.mjs" "$repo/backend/probe-providers.mjs" /opt/quiet-helper-cloud-test/
+install -m 644 "$repo/backend/server.mjs" "$repo/backend/operator.mjs" "$repo/backend/pilot.mjs" "$repo/backend/admin-page.mjs" "$repo/backend/checkout-page.mjs" "$repo/backend/providers.mjs" "$repo/backend/probe-providers.mjs" "$repo/backend/site-analytics.mjs" /opt/quiet-helper-cloud-test/
 if [[ ! -e /etc/quiet-helper-cloud-test/config.json ]]; then
   umask 077
   python3 - <<'PY'
@@ -84,7 +84,13 @@ cat > /usr/local/bin/qh-cloud-test <<WRAPPER
 exec '$node_bin' /opt/quiet-helper-cloud-test/operator.mjs "\$@"
 WRAPPER
 chmod 755 /usr/local/bin/qh-cloud-test
+# Separate root-owned aggregate snapshot: no log permissions granted to application.
+install -d -o root -g qh-cloud-test -m 750 /var/lib/quiet-helper-analytics-cache
+install -m 644 "$repo/deploy/snapshot-analytics.py" "$repo/deploy/analytics-report.py" /opt/quiet-helper-cloud-test/
+install -m 644 "$repo/deploy/quiet-helper-analytics-cache.service" "$repo/deploy/quiet-helper-analytics-cache.timer" /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable --now quiet-helper-analytics-cache.timer
+systemctl start --no-block quiet-helper-analytics-cache.service
 systemctl enable quiet-helper-cloud-test.service
 systemctl restart quiet-helper-cloud-test.service
 for i in {1..15}; do

@@ -4,6 +4,10 @@ on:
     paths:
       - 'backend/**'
       - 'deploy/install-cloud-test.sh'
+      - 'deploy/snapshot-analytics.py'
+      - 'deploy/test_snapshot_analytics.py'
+      - 'deploy/quiet-helper-analytics-cache.*'
+      - 'deploy/analytics-report.py'
       - 'deploy/configure-cloud-pilot.sh'
       - 'deploy/cloud-test.nginx-snippet.conf'
       - '.github/workflows/cloud-backend-test.yml'
@@ -12,6 +16,10 @@ on:
     paths:
       - 'backend/**'
       - 'deploy/install-cloud-test.sh'
+      - 'deploy/snapshot-analytics.py'
+      - 'deploy/test_snapshot_analytics.py'
+      - 'deploy/quiet-helper-analytics-cache.*'
+      - 'deploy/analytics-report.py'
       - 'deploy/configure-cloud-pilot.sh'
       - 'deploy/cloud-test.nginx-snippet.conf'
       - '.github/workflows/cloud-backend-test.yml'
@@ -28,6 +36,7 @@ jobs:
         with:
           node-version: '24'
       - run: node --test backend/*.test.mjs
+      - run: python3 deploy/test_snapshot_analytics.py
       - run: bash -n deploy/install-cloud-test.sh
       - run: node --check backend/operator.mjs
       - run: bash -n deploy/configure-cloud-pilot.sh

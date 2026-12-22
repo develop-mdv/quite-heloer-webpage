@@ -1,0 +1,19 @@
+[Unit]
+Description=Quiet Helper anonymous aggregate analytics snapshot
+After=network.target
+
+[Service]
+Type=oneshot
+User=root
+Group=qh-cloud-test
+ExecStart=/usr/bin/python3 /opt/quiet-helper-cloud-test/snapshot-analytics.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+TimeoutStartSec=30s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+InaccessiblePaths=/etc/quiet-helper-cloud-test /var/lib/quiet-helper-cloud-test
+ReadWritePaths=/var/lib/quiet-helper-analytics-cache

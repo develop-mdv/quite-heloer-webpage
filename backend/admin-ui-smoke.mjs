@@ -3,12 +3,18 @@ import {createRequire} from 'node:module';
 import {createApp} from './server.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.QH_PLAYWRIGHT_MODULE??'playwright-core');
 const token='b'.repeat(43);
 const config={mode:'test',aiMode:'mock',merchantLogin:'fixture',testPassword1:'one',testPassword2:'two',hashAlgorithm:'sha256',accessSecret:'a'.repeat(43),adminToken:token,port:8787,dbPath:':memory:',buyerCheckoutEnabled:true,pilotEnabled:true,pilotMaxGrantKop:1000,pilotDailyBudgetKop:2000,primaryProvider:'polza',embeddingProvider:'alltokens'};
-const app=createApp(config,{gateway:{embeddingIndexVersion:'mock-pilot-v1'}});
+const snapshotDir=mkdtempSync(join(tmpdir(),'qh-admin-metrics-'));
+const snapshotPath=join(snapshotDir,'summary.json'), stamp=new Date().toISOString();
+const day=d=>new Date(Date.parse(stamp.slice(0,10))-d*86400000).toISOString().slice(0,10);
+writeFileSync(snapshotPath,JSON.stringify({site:{asOf:stamp,data:{period:{from:day(29),through:day(0)},byDay:{[day(0)]:{page:4,stable:1,beta:0},[day(12)]:{page:8,stable:2,beta:1}}}},github:{asOf:stamp,installers:[{tag:'v0.2.0',asset:'Quiet-Helper-Setup-0.2.0-x64.exe',download_count:16}],stale:false}}));
+const app=createApp(config,{gateway:{embeddingIndexVersion:'mock-pilot-v1'},analyticsSnapshotPath:snapshotPath});
 await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
 let browser;try{
  browser=await chromium.launch({executablePath:process.env.QH_CHROME??'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
@@ -22,6 +28,12 @@ let browser;try{
  await page.locator('#token').fill(token);await page.locator('#login').click();
  await page.locator('#dash').waitFor({state:'visible'});
  assert.match(await page.locator('#enabled').innerText(),/Включён/);
+ await page.waitForFunction(()=>document.querySelector('#analytics-page').textContent==='4');
+ assert.equal(await page.locator('#analytics-beta').innerText(),'0');
+ assert.equal(await page.locator('#analytics-github').innerText(),'16');
+ await page.locator('#analytics-period').selectOption('30');assert.equal(await page.locator('#analytics-page').innerText(),'12');
+ await page.locator('#analytics-period').selectOption('7');
+ assert.match(await page.locator('#analytics-title').innerText(),/скачивания/);
  await page.locator('#issue input[name=label]').fill('QA-pilot');
  await page.locator('#issue-btn').click();await page.locator('#code-box').waitFor({state:'visible'});
  const displayed=await page.locator('#code').innerText();assert.match(displayed,/^QHP-/);
@@ -97,4 +109,4 @@ let browser;try{
  }catch{throw new Error('Private buyer browser smoke failed; details suppressed to keep invitation artifacts out of logs.');}
  assert.deepEqual(errors,[]);
  console.log('Admin and private buyer flows verified in Chromium, including mobile layout; mock gateway only.');
-}finally{await browser?.close();await app.close();}
+}finally{await browser?.close();await app.close();rmSync(snapshotDir,{recursive:true,force:true});}

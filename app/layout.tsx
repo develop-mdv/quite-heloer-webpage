@@ -2,6 +2,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/literata';
 import type { Metadata } from 'next';
 import './style.css';
+import { FirstPartyCounts } from './ui';
 import { absolute, config, img } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -19,5 +20,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({children}:{children:React.ReactNode}) {
-  return <html lang="ru"><body>{children}</body></html>;
+  return <html lang="ru"><body><FirstPartyCounts/>{children}</body></html>;
 }

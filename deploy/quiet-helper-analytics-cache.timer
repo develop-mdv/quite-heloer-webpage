@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Quiet Helper anonymous aggregate counts every five minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=5min
+AccuracySec=15s
+Unit=quiet-helper-analytics-cache.service
+
+[Install]
+WantedBy=timers.target

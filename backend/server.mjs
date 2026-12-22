@@ -8,6 +8,7 @@ import {pipeline} from 'node:stream/promises';
 import {createPilotController,PilotError} from './pilot.mjs';
 import {checkoutPage} from './checkout-page.mjs';
 import {adminPage} from './admin-page.mjs';
+import {readSiteAnalytics,SNAPSHOT} from './site-analytics.mjs';
 
 // Payment sandbox: no live sales. Only separately issued manual pilot grants
 // can use real providers after the owner explicitly enables them.
@@ -75,7 +76,7 @@ function vector(text){
  return Array.from(bytes.subarray(0,16),n=>(n-127.5)/127.5);
 }
 
-export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
+export function createApp(config,{now=()=>Date.now(),gateway=null,analyticsSnapshotPath=SNAPSHOT}={}){
  validConfig(config);
  if(config.pilotEnabled===true&&!gateway)throw Error('Pilot enabled without provider gateway');
  const db=new DatabaseSync(config.dbPath);
@@ -203,6 +204,7 @@ export function createApp(config,{now=()=>Date.now(),gateway=null}={}){
    if(path.startsWith('/admin/')){
     admin(req);
     if(req.method==='GET'&&path==='/admin/summary')return json(res,200,pilot.summary());
+    if(req.method==='GET'&&path==='/admin/site-analytics')return json(res,200,readSiteAnalytics(analyticsSnapshotPath,now()));
     if(req.method==='POST'&&path==='/admin/pilots')return json(res,201,pilot.create(await jsonBody(req,16384)));
     const match=/^\/admin\/pilots\/([a-f0-9]{24})\/(revoke|code|adjust)$/.exec(path);
     if(req.method==='POST'&&match){

@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {readSiteAnalytics} from './site-analytics.mjs';
+import {createApp} from './server.mjs';
+const now=Date.parse('2026-12-22T18:35:00Z');
+const fresh={site:{asOf:'2026-12-22T18:30:00Z',data:{period:{from:'2026-11-23',through:'2026-12-22'},byDay:{'2026-12-22':{page:4,stable:1,beta:0},'2026-12-10':{page:8,stable:2,beta:1}},rawIP:'PRIVATE'}},github:{asOf:'2026-12-22T18:30:00Z',installers:[{tag:'v0.2.0',asset:'Quiet-Helper-Setup-0.2.0-x64.exe',download_count:16}],stale:false,key:'PRIVATE'}};
+test('snapshot period aggregation, zero vs missing, sanitized fields, stale',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'qh-metrics-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const path=join(dir,'summary.json');
+ assert.deepEqual(readSiteAnalytics(path,now),{site:null,siteStatus:'unavailable',github:null,githubStatus:'unavailable'});
+ writeFileSync(path,JSON.stringify(fresh));const values=readSiteAnalytics(path,now);assert.equal(values.siteStatus,'ok');
+ assert.deepEqual(values.site.periods[7].events,{page:4,stable:1,beta:0});assert.deepEqual(values.site.periods[30].events,{page:12,stable:3,beta:1});
+ assert.equal(values.github.total,16);assert.ok(!JSON.stringify(values).includes('PRIVATE'));
+ assert.equal(readSiteAnalytics(path,now+3600000).githubStatus,'stale');assert.equal(readSiteAnalytics(path,now+3600000).siteStatus,'stale');
+ writeFileSync(path,JSON.stringify({site:null,github:{...fresh.github,stale:true}}));assert.equal(readSiteAnalytics(path,now).githubStatus,'stale');
+ writeFileSync(path,JSON.stringify({site:{...fresh.site,data:{...fresh.site.data,byDay:{}}},github:null}));const zero=readSiteAnalytics(path,now);assert.deepEqual(zero.site.periods[7].events,{page:0,stable:0,beta:0});assert.equal(zero.github,null);
+ writeFileSync(path,'bad json');assert.equal(readSiteAnalytics(path,now).siteStatus,'unavailable');
+});
+test('analytics read only on authorized loopback admin route',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'qh-metrics-route-'));const path=join(dir,'summary.json');writeFileSync(path,JSON.stringify(fresh));
+ const token='b'.repeat(43),app=createApp({mode:'test',aiMode:'mock',merchantLogin:'fixture',testPassword1:'one',testPassword2:'two',hashAlgorithm:'sha256',accessSecret:'a'.repeat(43),adminToken:token,port:8787,dbPath:':memory:'},{analyticsSnapshotPath:path,now:()=>now});
+ await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(async()=>{await app.close();rmSync(dir,{recursive:true,force:true});});
+ const url='http://127.0.0.1:'+app.server.address().port+'/api/v1/admin/site-analytics',headers={Authorization:'Bearer '+token};
+ assert.equal((await fetch(url)).status,401);
+ assert.equal((await fetch(url,{headers:{...headers,'x-forwarded-for':'203.0.113.1'}})).status,404);
+ assert.equal((await fetch(url,{headers:{...headers,'x-real-ip':'203.0.113.1'}})).status,404);
+ assert.equal((await fetch(url,{method:'POST',headers})).status,404);
+ const res=await fetch(url,{headers});assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');assert.equal((await res.json()).github.total,16);
+});

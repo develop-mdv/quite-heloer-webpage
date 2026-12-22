@@ -41,7 +41,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://quiet-helper.ru/__qh_me
 sudo qh-analytics --days 1 --local-only
 ```
 
-Тестовый POST добавляет один просмотр к отчёту. В GitHub репозитории сайта -> Settings -> Secrets and variables -> Actions -> Variables создайте переменную `NEXT_PUBLIC_FIRST_PARTY_COUNTS` со значением `true`. Перезапустите workflow Quiet Helper production (Run workflow на main). До этого счётчик выключен и загрузка сайта не зависит от него. Переменную можно выключить и передеплоить, не ломая ссылок скачивания. Никакие ключи не нужны. Проверьте раздел политики /privacy/.
+Тестовый POST добавляет один просмотр к отчёту. На production VPS endpoint уже проверен 22.12.2026 (GET 405, POST 204); production workflow теперь включает собственный счётчик по умолчанию. При переносе на новый сервер сначала подготовьте endpoint. Для временного отключения в GitHub репозитории сайта -> Settings -> Secrets and variables -> Actions -> Variables задайте `NEXT_PUBLIC_FIRST_PARTY_COUNTS=false` и запустите workflow Quiet Helper production на main. Для повторного включения задайте `true` или удалите переменную. Скачивания не зависят от счётчика. Никакие ключи не нужны. Проверьте раздел политики /privacy/.
 
 ## Отчёт
 

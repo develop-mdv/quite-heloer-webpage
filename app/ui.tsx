@@ -26,6 +26,17 @@ function track(event:EventName,props?:EventParams) {
  let source={};try{source=JSON.parse(sessionStorage.getItem('qh.utm')||'{}');}catch{}
  window.ym?.(Number(config.metrikaId),'reachGoal',event,{...source,...props});
 }
+// No cookies, IPs, identifiers, URL or UTM in this event. Navigation never waits.
+function aggregate(event:'page'|'stable'|'beta') {
+ if(!config.firstPartyCounts || location.origin!==config.url || config.base)return;
+ void fetch('/__qh_metrics/'+event,{method:'POST',keepalive:true,credentials:'omit',
+  referrerPolicy:'no-referrer',cache:'no-store',mode:'same-origin'}).catch(()=>{});
+}
+export function FirstPartyCounts() {
+ const counted=useRef(false);
+ useEffect(()=>{if(!counted.current){counted.current=true;aggregate('page');}},[]);
+ return null;
+}
 export function Analytics() {
  const [panel,setPanel]=useState(false);
  const [choice,setChoice]=useState('');
@@ -56,10 +67,10 @@ export function Header({home=false}:{home?:boolean}) {
  </div></header>;
 }
 export function TrackedLink({href,event,children,className,ariaLabel}:{href:string;event:EventName;children:React.ReactNode;className?:string;ariaLabel?:string}) {
- return <a className={className} href={href} aria-label={ariaLabel} onClick={()=>track(event)}>{children}</a>;
+ return <a className={className} href={href} aria-label={ariaLabel} onClick={()=>{if(event==='download_click'&&href===config.pilotBeta.download)aggregate('beta');else if(event==='download_click'&&href===config.download)aggregate('stable');track(event);}}>{children}</a>;
 }
 export function DownloadButton({hero=false,label,small=false}:{hero?:boolean;label?:string;small?:boolean}) {
- return <a href={config.download} className={'button direct-download'+(small?' small':'')} onClick={()=>{if(hero)track('hero_download_click');track('download_click',{placement:hero?'hero':'body'});}}><Download size={18}/>{label||config.copy.cta}</a>;
+ return <a href={config.download} className={'button direct-download'+(small?' small':'')} onClick={()=>{aggregate('stable');if(hero)track('hero_download_click');track('download_click',{placement:hero?'hero':'body'});}}><Download size={18}/>{label||config.copy.cta}</a>;
 }
 export function MobileShare() {
  const [status,setStatus]=useState('');

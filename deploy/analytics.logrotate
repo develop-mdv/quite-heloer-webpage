@@ -2,7 +2,8 @@
     daily
     rotate 30
     missingok
-    notifempty
+    ifempty
+    maxage 30
     compress
     delaycompress
     create 0640 www-data adm

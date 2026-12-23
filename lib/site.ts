@@ -1,5 +1,5 @@
 const product = 'https://github.com/develop-mdv/Quiet-Helper';
-const version = '0.2.0';
+const version = '0.3.0-beta.2';
 const release = product + '/releases/tag/v' + version;
 const installer = 'Quiet-Helper-Setup-' + version + '-x64.exe';
 export const config = {
@@ -10,13 +10,7 @@ export const config = {
   base: process.env.NEXT_PUBLIC_BASE_PATH || '',
   product, version, release, installer, sizeMiB:129,
   download: product + '/releases/download/v' + version + '/' + installer,
-  checksum: '923da183f72344d0d2d6e64f5e7e50725266d64e2a0fde1fa0f069584d775315',
-  pilotBeta: {
-    version: "v0.3.0-beta.2",
-    download: "https://github.com/develop-mdv/Quiet-Helper/releases/download/v0.3.0-beta.2/Quiet-Helper-Setup-0.3.0-beta.2-x64.exe",
-    release: "https://github.com/develop-mdv/Quiet-Helper/releases/tag/v0.3.0-beta.2",
-    checksum: "136103f31eb9206a1796cc27cd2b76accf7976c658fc5d684ed6ad770c2bea8d",
-  },
+  checksum: '136103f31eb9206a1796cc27cd2b76accf7976c658fc5d684ed6ad770c2bea8d',
   setup: product + '#подключить-ai',
   feedback: product + '/issues/new/choose',
   // Public business details supplied by the seller for the storefront and legal notices.
